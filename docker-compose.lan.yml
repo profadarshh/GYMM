@@ -1,0 +1,9 @@
+services:
+  app:
+    environment:
+      LAN_ORIGIN: https://${GYM_LAN_IP:?Run npm run lan}:4444
+      LAN_TEST_CHECKIN: ${LAN_TEST_CHECKIN:-false}
+    ports:
+      - "${GYM_LAN_IP}:4444:4444"
+    volumes:
+      - ./.gym-lan/tls:/run/gym-tls:ro

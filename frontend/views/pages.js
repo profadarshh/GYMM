@@ -1,0 +1,45 @@
+import {House,Users,CalendarCheck,CreditCard,QrCode,ChartColumn,Bell,History,Settings,User,LogOut,Moon,Menu,ScanLine} from 'lucide'
+import {data,gym,account,member,admin,ui,person,eligible,date,time,stamp,shift} from '../models/session.js'
+import {api} from '../models/api.js'
+import {$,root,esc,icon,btn,primary,field,select,form,panel,line,empty,brand} from '../views/components.js'
+import {visits,rows} from '../views/roster.js'
+import {bell,updateInbox,pushPanel,preview,inboxView} from '../views/notifications.js'
+import {reportUI,makeReport} from '../views/reports.js'
+const routes={Home:House,Members:Users,Attendance:CalendarCheck,Plans:CreditCard,'QR code':QrCode,Reports:ChartColumn,Notifications:Bell,Activity:History,Settings,Profile:User,Membership:CreditCard,Scan:ScanLine}
+export function layout(){
+ const nav=admin?Object.keys(routes).slice(0,10):['Home','Attendance','Scan','Membership','Profile']
+ root.innerHTML='<div class="'+(admin?'owner':'member')+'"><nav>'+brand()+nav.map(n=>btn(icon(routes[n])+n,'nav',n)).join('')+'</nav><main><header>'+(admin?btn(icon(Menu),'menu') :brand())+'<div>'+btn(icon(Moon),'theme')+btn(bell(),'nav','Notifications')+btn(esc(account.name),'nav','Profile')+'</div></header><article></article></main></div>'
+}
+export function render(){
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('selected',b.dataset.id===ui.page))
+ const t=gym.today,V=data.visits,R=data.members
+ let h='<h1>'+ui.page+'</h1>'
+ if(ui.page==='Home'){
+ const today=V.filter(v=>v.gym_date===t),soon=R.filter(m=>m.validity==='Expiring soon').sort((a,b)=>a.expires_on.localeCompare(b.expires_on))
+ h='<p>'+(admin?'':'Welcome back · ')+date(t)+'</p><h1>'+esc(account.name)+'</h1>'
+ if(admin)h+='<div class="actions">'+primary('Add member','create')+btn('Mark attendance','manual')+btn('Renew membership','nav','Members')+btn('View QR','nav','QR code')+'</div><div class="stats">'+[['Total members',R.length],['Current memberships',R.filter(m=>['Active','Expiring soon'].includes(m.validity)).length],['Check-ins today',today.length],['Expiring in 30 days',soon.length]].map(([k,v])=>panel(k,'<b>'+v+'</b>')).join('')+'</div><div class="dashboard-panels">'+panel('Upcoming renewals',soon.slice(0,6).map(m=>line(btn(esc(m.name),'detail',m.id),date(m.expires_on))).join('')||empty)+panel('Memberships',line('Expired',R.filter(m=>m.validity==='Expired').length)+line('New this month',R.filter(m=>date(m.created_at).slice(3)===date(t).slice(3)).length)+data.plans.map(p=>line(esc(p.name),R.filter(m=>m.plan_id===p.id).length)).join(''))+'</div>'
+ else h+=panel(today.length?'Checked in · '+time(today[0].checked_in_at):eligible()?'Ready to train?':'Membership '+member.validity.toLowerCase(),today.length?'':eligible()?primary(icon(ScanLine)+' Scan to Check In','scan'):'Check your membership dates or contact reception.')+card()+panel('Visits this month',V.filter(v=>v.gym_date.startsWith(t.slice(0,7))).length)
+ h+='<div id="latest" aria-live="polite">'+preview()+'</div>'
+ h+=panel('Recent attendance',visits(V.slice(0,6)))
+ }
+ if(ui.page==='Members')h+='<div class="actions"><input aria-label="Search members" type="search" id="member-search" placeholder="Name, phone, email or ID">'+select('filter','Filter',['All','active','pending','suspended','deactivated','archived','Active','Upcoming','Expired','Expiring soon'])+select('sort','Sort',['Newest','Name','Expiry'])+btn('Clear','clear')+primary('Add member','create')+'</div><section id="rows"></section>'
+ if(ui.page==='Membership')h+=card()+data.history.map(m=>line(esc(m.plan_name),date(m.starts_on)+' – '+date(m.expires_on))).join('')
+ if(ui.page==='Plans')h+=primary('New plan','plan')+data.plans.map(p=>panel(esc(p.name),line((p.months?p.months+' months':p.duration_days+' days')+' · ₹'+p.price_paise/100,btn(p.archived?'Review & enable':'Edit','plan',p.id)))).join('')
+ if(ui.page==='Profile')h+=panel(esc(account.name),line(esc(account.email),admin?'Gym Owner':esc(member.code))+esc(account.phone||'')+'<p>'+esc(gym.contact)+'</p>'+btn('Change password','password')+btn('Theme','theme')+btn(icon(LogOut)+' Log out','logout'))+pushPanel()+btn(icon(Bell)+' Notifications','nav','Notifications')
+ if(ui.page==='Notifications'){
+ h+=(admin?primary('New announcement','announce'):'')+pushPanel()+'<section id="inbox" aria-live="polite">'+inboxView()+'</section>'
+ if(admin)h+=panel('Announcements',data.campaigns.map(c=>line(esc(c.title),c.sent?'Published':stamp(c.due))).join('')||empty)+panel('Delivery history',data.jobs.map(j=>line(esc(j.title)+' · '+j.channel+'<p>'+esc(person(j.target).email||account.email)+'</p>',esc(j.status)+(j.status==='Failed'?btn('Retry','retry',j.id):''))).join('')||empty)
+ }
+ if(ui.page==='Activity')h+=data.logs.map(l=>line(esc(l.actor)+' · '+esc(l.operation)+' '+esc(person(l.target_id).code||'')+' '+esc(l.reason),stamp(l.created_at))).join('')
+ if(ui.page==='Settings')h+=panel(gym.lanFallback?'Wi-Fi test mode · GPS skipped on the local HTTPS portal':gym.latitude==null?'Location not configured':'Location configured',form('settings',field('name','Gym name',gym.name)+field('contact','Contact email',gym.contact,'email',true)+field('address','Address',gym.address,'text',true)+field('lat','Latitude',gym.latitude,'number',true)+field('lon','Longitude',gym.longitude,'number',true)+btn('Use current location','locate')+btn('Test saved location','test')+field('radius','Radius (m)',gym.radius_m,'number')+field('accuracy','Maximum uncertainty (m)',gym.accuracy,'number')+field('reminders','Reminder days before expiry',gym.reminders)))
+ if(ui.page==='QR code')h+=panel(gym.lanFallback?'Wi-Fi test mode · GPS skipped on the local HTTPS portal':gym.latitude==null?'Location required':gym.radius_m+' m radius',data.qr?'<div class="poster">'+brand()+'<h2>Scan to check in</h2>'+data.svg+'Open the app · Tap Scan · Scan this code</div>'+line('Active since '+date(data.qr.created_at),['png','svg','pdf'].map(f=>'<a href="/api/qr/'+f+'">'+(f==='pdf'?'PDF poster':f.toUpperCase())+'</a>').join(' '))+btn('Print','print')+btn('Replace','replace')+btn('Revoke','revoke'):primary('Generate QR','generate'))
+ if(['Attendance','Reports'].includes(ui.page))h+=field('month','Month',ui.range.slice(6,13)||t.slice(0,7),'month')+(admin?btn('Manual check-in','manual'):'')+(ui.page==='Reports'?reportUI():calendar())
+ $('article').innerHTML=h;updateInbox()
+ if(ui.page==='Members')rows()
+ if(ui.page==='Reports')makeReport()
+}
+function card(){return '<section class="card">'+brand()+'<h2>'+esc(member.name)+' · '+esc(member.code)+'</h2>'+line(esc(member.plan),member.validity)+line(date(member.starts_on)+' – '+date(member.expires_on),Math.max(0,(Date.parse(member.expires_on)-Date.parse(gym.today))/86400000)+' days left')+(gym.contact?'<a href="mailto:'+esc(gym.contact)+'">Contact gym to renew</a>':'Contact reception to renew')+'</section>'}
+function calendar(){
+ const month=ui.range.slice(6,13)||gym.today.slice(0,7),start=month+'-01',vs=data.visits.filter(v=>v.gym_date.startsWith(month))
+ return panel(vs.length+' visits · '+vs.filter(v=>v.gym_date>=shift(gym.today,-6)).length+' in the last week','<div class="calendar">Sun Mon Tue Wed Thu Fri Sat'.replace(/Sun Mon Tue Wed Thu Fri Sat/,'SMTWTFS'.split('').map(d=>'<span>'+d+'</span>').join(''))+'<span></span>'.repeat(new Date(start).getUTCDay())+Array.from({length:31},(_,i)=>shift(start,i)).filter(d=>d.startsWith(month)).map(d=>'<span class="'+(vs.some(v=>v.gym_date===d)?'selected':'')+'">'+Number(d.slice(-2))+'</span>').join('')+'</div>')+visits(vs)
+}

@@ -1,0 +1,12 @@
+node_modules
+**/dist
+dist
+data
+.gym-lan
+.env*
+.git
+.playwright-cli
+artifacts*
+secrets
+*firebase-adminsdk*.json
+firebase-admin.json

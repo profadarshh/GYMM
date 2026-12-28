@@ -1,0 +1,18 @@
+import {query} from '../database.mjs'
+import {inbox} from './notifications.mjs'
+import {firebase} from '../config.mjs'
+export async function health(sid){return (await query('select name,current_date today,exists(select 1 from sessions where token_hash=$1 and expires_at>now()) "signedIn" from gym_settings',sid))[0]}
+export async function dashboard(a,sid,{from,to}){
+ const admin=a.role==='admin',id=admin?null:a.id
+ delete a.password_hash
+ if(!admin)delete a.notes
+ const [gym]=await query("select *,current_date today from gym_settings")
+ const [qr]=admin?await query('select payload,created_at from qr_codes where revoked_at is null'):[]
+ return {a,gym:admin?gym:{name:gym.name,contact:gym.contact,today:gym.today},qr,
+ members:(await query("select * from roster where $1::uuid is null or id=$1 order by created_at desc,code desc",id)).map(m=>{if(!admin)delete m.notes;return m}),
+ visits:await query('select * from attendance where ($1::uuid is null or member_id=$1) and gym_date between coalesce($2::date,current_date-90) and coalesce($3::date,current_date) order by checked_in_at desc',id,from,to),
+ history:await query('select * from memberships where $1::uuid is null or member_id=$1 order by created_at desc',id),
+ notes:await inbox(a.id),
+ deviceEnabled:!!firebase&&!!(await query('select 1 from devices where sid=$1',sid)).length,
+ ...(admin?{plans:await query('select * from plans order by name'),logs:await query('select e.*,a.name actor from audit_events e left join accounts a on a.id=actor_id order by e.id desc'),campaigns:await query('select * from campaigns order by due desc'),jobs:await query("select id,channel,status,payload->>'title' title,payload->>'id' target,next_attempt_at from delivery_jobs order by next_attempt_at desc limit 100")}: {})}
+}

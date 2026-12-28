@@ -1,0 +1,31 @@
+{
+  "name": "muscle-factory",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lan": "node scripts/lan.mjs",
+    "phone": "node scripts/phone.mjs",
+    "local": "docker compose -f docker-compose.yml up -d app",
+    "build": "node frontend/build.mjs",
+    "dev": "node frontend/build.mjs && node backend/server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "start": "node backend/server.mjs",
+    "test:api": "node --test tests/api.test.mjs"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "firebase": "^13.5.1",
+    "firebase-admin": "^14.7.0",
+    "helmet": "^9.0.0",
+    "jsqr": "^1.4.0",
+    "lucide": "^1.96.0",
+    "nodemailer": "^11.4.1",
+    "pdfkit": "^0.21.0",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
+    "write-excel-file": "^4.1.23"
+  }
+}

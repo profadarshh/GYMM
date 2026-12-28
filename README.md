@@ -1,0 +1,27 @@
+# Muscle Factory
+
+Single-gym attendance and membership management for Shivam Mishra. The local stack uses Node 24, PostgreSQL 17 and configurable transactional email. Gym dates use Asia/Kolkata and prices use INR.
+
+## Start locally
+
+For same-Wi-Fi phone testing, see [LAN setup](LAN_SETUP.md). Use npm run lan to start that mode instead of the default Compose command.
+
+Install Docker Desktop with Linux containers and Node 24. In C:\GYM run
+
+```powershell
+node scripts/setup-local.mjs
+docker compose up -d --build
+docker compose ps
+```
+
+[Owner](http://127.0.0.1:4174/?portal=admin) · [Member](http://127.0.0.1:4174/?portal=member)
+
+This installation uses live Brevo delivery. Set APP_URL to your deployed HTTPS origin before inviting remote members. Only the host computer can open loopback links. Check Notifications → Delivery history for provider acceptance or failure. The optional testing profile runs [Mailpit](http://127.0.0.1:8026).
+
+Use the exact origin shown. Ports 4173 and 8025 on the host belong to the previous setup. The Docker project is muscle-factory. The named gym_postgres volume survives container replacement. Use docker compose stop and docker compose start. Removing volumes destroys data.
+
+For a fresh database with live email, set ADMIN_EMAIL to a real address before first startup. Reserved test addresses cannot receive real reset links. On a fresh database the owner receives a setup link at ADMIN_EMAIL (local default shivam@example.com). For a new link use Forgot password. On this existing test installation the two verified accounts are in the ignored .env.local file. Those values are a local reference only. Password changes in the UI do not update the file.
+
+Create or enable a plan before adding members. Members receive a one-use setup link and temporary password. After choosing a new password, sign in again. In Members, clear filters or refresh to see other sessions' changes. Review imported plans before enabling them. Go to Settings at the gym to configure location, then generate and print the QR.
+
+For local source checks use npm ci and npm run build. For testing see TEST_REPORT.md. For hosting see ENVIRONMENT_SETUP.md, SECURITY.md and DEPLOYMENT.md.

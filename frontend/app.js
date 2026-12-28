@@ -1,0 +1,99 @@
+import {data,gym,account,ui,person,shift,applyState,setGym,signOut} from './models/session.js'
+import {api} from './models/api.js'
+import {$,root,dlg,role,form,toast} from './views/components.js'
+import {login} from './views/auth.js'
+import {rows} from './views/roster.js'
+import {updateInbox} from './views/notifications.js'
+import {report,makeReport} from './views/reports.js'
+import {render} from './views/pages.js'
+import {openForm} from './views/dialogs.js'
+import {download} from './controllers/reports.js'
+import {locationFix,scan} from './controllers/scanner.js'
+import {refreshInbox,load} from './controllers/navigation.js'
+let debounce,reg
+document.oninput=e=>{
+ if(e.target.id==='member-search'){ui.offset=0;clearTimeout(debounce);debounce=setTimeout(rows,150)}
+ if(e.target.form){e.target.form.dataset.dirty='1';e.target.form.querySelector('small').textContent=''} 
+}
+document.onchange=async e=>{
+ const n=e.target.name
+ if(['filter','sort'].includes(n)){ui.offset=0;rows()}
+ if(['target','report'].includes(n)&&$('#results'))makeReport()
+ if(n==='month'&&e.target.value){
+ const from=e.target.value+'-01',to=shift(new Date(Date.parse(from)+32*86400000).toISOString().slice(0,7)+'-01',-1)
+ ui.range='?from='+from+'&to='+to;await load()
+ }
+}
+window.addEventListener('focus',async()=>{if(ui.page==='Members'&&!dlg.open&&$('#member-search')){try{applyState(await api('state'));rows()}catch(e){toast(e.message)}}})
+document.onclick=async e=>{
+ const el=e.target.closest('[data-k]');if(!el)return
+ const {k,id}=el.dataset,m=data?.members.find(x=>x.id===id)||{}
+ try{
+ if(k==='show'){const i=el.previousElementSibling;i.type=i.type==='password'?'text':'password';el.textContent=i.type==='password'?'Show':'Hide';return}
+ if(k==='close'){if(!$('dialog form[data-dirty]')||confirm('Discard changes?'))dlg.close();return}
+ if(k==='menu')return $('nav').classList.toggle('open')
+ if(k==='theme'){localStorage.theme=document.documentElement.classList.toggle('dark')?'dark':'light';return}
+if(['forgot','password','detail','edit','create','renew','extend','assign','status','plan','manual','correct','announce'].includes(k))return openForm(k,id,el,m)
+ if(k==='filterNotes'){ui.unreadOnly=id==='unread';updateInbox();return}
+ if(k==='read'){
+ el.disabled=true
+ const state=data,notes=data.notes
+ await api('read',{id})
+ if(state===data){for(const n of notes)if(!n.read_at&&(!id||n.id===id))n.read_at=new Date().toISOString();updateInbox();await refreshInbox()}
+ return}
+ if(k==='nav'&&id!=='Scan'){
+ if($('article form[data-dirty]')&&!confirm('Discard unsaved changes?'))return
+ ui.unreadOnly=false;ui.page=id;ui.range='';ui.offset=0;await load();window.scrollTo(0,0);return}
+ if(k==='scan'||id==='Scan')return scan(load)
+ if(k==='clear'){ui.offset=0;render();return $('#member-search').focus()}
+ if(k==='refresh'){applyState(await api('state'));ui.offset=0;return rows()}
+ if(k==='next'||k==='prev'){ui.offset+=k==='next'?25:-25;return rows()}
+ if(k==='locate'){const p=await locationFix();$('[name=lat]').value=p.lat;$('[name=lon]').value=p.lon;return toast('Accuracy ±'+Math.round(p.accuracy)+' m · Save to confirm')}
+ if(k==='test')return toast((await api(k,await locationFix())).message)
+ if(k==='print')return window.print()
+ if(k==='download'){if($('form[data-op=ui.range][data-dirty]'))throw Error('Apply the dates before exporting.');return await download(id)}
+ if(['invite','replace','revoke'].includes(k)&&!confirm(el.textContent+'? Existing links or codes will stop working.'))return
+ const b={id}
+ if(k==='push'&&!data.deviceEnabled){
+ if(await Notification.requestPermission()!=='granted')throw Error('Allow notifications in browser settings.')
+ const {initializeApp}=await import('firebase/app'),{getMessaging,getToken}=await import('firebase/messaging')
+ b.token=await getToken(getMessaging(initializeApp(data.firebase)),{vapidKey:data.vapid,serviceWorkerRegistration:await reg})}
+ el.disabled=true;await api(k,b);dlg.close()
+ if(k==='logout')return location.replace('/?portal='+account.role)
+ await load();toast(k==='invite'?'Email queued':'Saved')
+ }catch(err){toast(err.message)}finally{el.disabled=false}
+}
+document.onsubmit=async e=>{
+ e.preventDefault()
+ const f=e.target,{op,id}=f.dataset,b=Object.fromEntries(new FormData(f)),submit=f.querySelector('.primary'),error=f.querySelector('small')
+ if(submit.disabled)return
+ error.textContent='';submit.disabled=true
+ try{
+ if(id)b.id=id
+ if('confirmation'in b&&b.confirmation!==b.password)throw Error('New passwords do not match.')
+ if(op==='auth/login'){b.role=role;toast('')}
+ if(op==='auth/setup')b.token=location.hash.split('=')[1]
+ if(op==='range'){if(b.from>b.to)throw Error('Check dates')
+ const type=$('[name=report]').value,target=$('[name=target]').value
+ ui.range='?'+new URLSearchParams(b);await load();$('[name=report]').value=type;$('[name=target]').value=target;makeReport();return}
+ if(op==='announce'&&!confirm((person(b.id).name||'All members')+' · '+(b.due||'Now')+'\n'+b.title+'\n'+b.body))return
+ const result=await api(op,b)
+ dlg.close()
+ if(result.activation){history.replaceState(null,'','#activation='+result.activation);return login()}
+ if(op==='auth/setup'||op==='password'){const portal=result.role||account.role;history.replaceState(null,'','/?portal='+portal);signOut();login();return toast('Password updated. Please sign in.')}
+ if(op==='auth/forgot')return toast('If the account is active, check your email.')
+ if(op==='create'){ui.page='Members';ui.offset=0}
+ await load()
+ if(op!=='auth/login')toast(op==='create'?'Member created · Invitation queued':'Saved')
+ }catch(err){error.textContent=err.message}finally{submit.disabled=false}
+}
+document.documentElement.classList.toggle('dark',localStorage.theme==='dark')
+if('serviceWorker'in navigator)reg=navigator.serviceWorker.register('/sw.js',{type:'module'})
+async function boot(){
+ try{setGym(await api('health'));document.title=gym.name;if(location.hash||!gym.signedIn)return login()
+ try{await load()}catch(e){login();if(e.message!=='Sign in again')toast(e.message)}
+ }catch{root.textContent='Service unavailable. Refresh to try again.'}
+}
+window.addEventListener('hashchange',()=>{if(location.hash)login();else boot()})
+boot()
+window.addEventListener('sessionexpired',()=>{if(account){dlg.close();signOut();login()}})
