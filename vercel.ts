@@ -1,8 +1,20 @@
 // Keep the session cookie first-party. Only the public API origin belongs here.
-const api = process.env.RENDER_API_ORIGIN || 'https://muscle-factory-api.onrender.com'
-if (!api || !/^https:\/\/[a-z0-9-]+\.onrender\.com$/.test(api)) {
-  throw new Error('RENDER_API_ORIGIN must be a Render HTTPS origin without a trailing slash')
+const configuredApi = process.env.RENDER_API_ORIGIN || 'https://appi.algions.com'
+let parsedApi
+try {
+  parsedApi = new URL(configuredApi)
+} catch {
+  throw new Error('RENDER_API_ORIGIN must be a valid HTTPS origin without a path')
 }
+if (
+  parsedApi.protocol !== 'https:' ||
+  parsedApi.pathname !== '/' ||
+  parsedApi.search ||
+  parsedApi.hash
+) {
+  throw new Error('RENDER_API_ORIGIN must be an HTTPS origin without a trailing slash')
+}
+const api = parsedApi.origin
 export const config = {
   buildCommand: 'npm run build',
   outputDirectory: 'frontend/dist',

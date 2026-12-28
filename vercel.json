@@ -4,19 +4,19 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://muscle-factory-api.onrender.com/api/:path*"
+      "destination": "https://appi.algions.com/api/:path*"
     },
     {
       "source": "/manifest.webmanifest",
-      "destination": "https://muscle-factory-api.onrender.com/manifest.webmanifest"
+      "destination": "https://appi.algions.com/manifest.webmanifest"
     },
     {
       "source": "/icon.svg",
-      "destination": "https://muscle-factory-api.onrender.com/icon.svg"
+      "destination": "https://appi.algions.com/icon.svg"
     },
     {
       "source": "/favicon.ico",
-      "destination": "https://muscle-factory-api.onrender.com/favicon.ico"
+      "destination": "https://appi.algions.com/favicon.ico"
     }
   ],
   "headers": [

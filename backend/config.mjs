@@ -1,6 +1,11 @@
 export const env = process.env,
   prod = env.NODE_ENV === 'production',
-  origin = env.APP_URL
+  configuredOrigin = env.APP_URL,
+  origin = configuredOrigin && !/^[a-z][a-z0-9+.-]*:\/\//i.test(configuredOrigin)
+    ? 'https://' + configuredOrigin
+    : configuredOrigin
+if (prod && configuredOrigin && origin !== configuredOrigin)
+  console.warn('APP_URL had no scheme. Using HTTPS for ' + origin)
 export const lan = env.NODE_ENV === 'test' ? '' : env.LAN_ORIGIN || ''
 if (
   lan &&
