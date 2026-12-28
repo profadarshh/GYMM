@@ -5,19 +5,19 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://appi.algions.com/api/:path*"
+      "destination": "https://apii.algions.com/api/:path*"
     },
     {
       "source": "/manifest.webmanifest",
-      "destination": "https://appi.algions.com/manifest.webmanifest"
+      "destination": "https://apii.algions.com/manifest.webmanifest"
     },
     {
       "source": "/icon.svg",
-      "destination": "https://appi.algions.com/icon.svg"
+      "destination": "https://apii.algions.com/icon.svg"
     },
     {
       "source": "/favicon.ico",
-      "destination": "https://appi.algions.com/favicon.ico"
+      "destination": "https://apii.algions.com/favicon.ico"
     }
   ],
   "headers": [
