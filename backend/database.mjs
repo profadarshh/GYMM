@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs'
 dns.setDefaultResultOrder('ipv4first')
 pg.types.setTypeParser(1082, (x) => x)
 const connection = new URL(env.DATABASE_URL)
+const caFile = env.DATABASE_CA_FILE || new URL('../certs/supabase-ca.crt', import.meta.url)
 if (prod) {
   // The URL must not override certificate verification or the application schema.
   connection.search = ''
@@ -16,7 +17,7 @@ export const pool = new pg.Pool({
   connectionTimeoutMillis: 12000,
   ssl: prod ? {
     rejectUnauthorized: true,
-    ...(env.DATABASE_CA_FILE ? { ca: readFileSync(env.DATABASE_CA_FILE,'utf8') } : {}),
+    ca: readFileSync(caFile, 'utf8'),
   } : undefined,
   onConnect: async client => {
     await client.query("SET TIME ZONE 'Asia/Kolkata'")

@@ -9,6 +9,7 @@
 | --- | --- |
 | APP_URL | `https://gym.algions.com` with https and no trailing slash. Used for email links and allowed browser origin. |
 | DATABASE_URL | Dedicated Supabase PostgreSQL session pooler URI on port 5432, with URL-encoded password. |
+| DATABASE_CA_FILE | Optional path to a Supabase root certificate. The repository includes a public fallback CA; set this only when using a custom certificate file. |
 | ADMIN_EMAIL | Real owner inbox for the first password setup. |
 | BREVO_API_KEY | Transactional email key from the local .env. |
 | SENDER_EMAIL | Verified sender address from Brevo. |
