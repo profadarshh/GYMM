@@ -1,6 +1,8 @@
 import pg from 'pg'
+import dns from 'node:dns'
 import { env,prod } from './config.mjs'
 import {readFileSync} from 'node:fs'
+dns.setDefaultResultOrder('ipv4first')
 pg.types.setTypeParser(1082, (x) => x)
 const connection = new URL(env.DATABASE_URL)
 if (prod) {
