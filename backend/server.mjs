@@ -25,6 +25,16 @@ app.use(
   }),
   express.json({ limit: '24kb' }),
 )
+// Keep platform readiness probes independent of per-client API limits.
+app.get('/healthz', async (_req, res) => {
+  res.set('Cache-Control', 'no-store')
+  try {
+    const rows = await query('select 1 from gym_settings limit 1')
+    res.sendStatus(rows.length ? 200 : 503)
+  } catch {
+    res.sendStatus(503)
+  }
+})
 app.use('/api', api)
 app.get('/manifest.webmanifest', async (req, res) => {
   const [{ name }] = await query('select name from gym_settings')

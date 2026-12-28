@@ -1,11 +1,16 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# Backend only. Use the repository root so npm and migrations are available.
 services:
   - type: web
     name: muscle-factory-api
     runtime: node
+    branch: main
     plan: free
-    buildCommand: npm ci
+    region: singapore
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --omit=dev && node --check backend/server.mjs
     startCommand: npm start
-    healthCheckPath: /api/health
+    healthCheckPath: /healthz
     envVars:
       - key: NODE_VERSION
         value: "24"
@@ -13,8 +18,18 @@ services:
         value: production
       - key: HOST
         value: 0.0.0.0
+      - key: LAN_TEST_CHECKIN
+        value: "false"
+      - key: GYM_NAME
+        value: Muscle Factory
+      - key: ADMIN_NAME
+        value: Shivam Mishra
+      - key: SENDER_NAME
+        value: Muscle Factory
+      # Vercel's stable production origin, HTTPS with no trailing slash.
       - key: APP_URL
         sync: false
+      # Supabase Postgres session pooler URI, port 5432.
       - key: DATABASE_URL
         sync: false
       - key: ADMIN_EMAIL

@@ -1,5 +1,22 @@
 # Release runbook
 
+## Render Blueprint checklist
+
+1. Connect Render's GitHub app to the private `profadarshh/GYMM` repo. [Start the Blueprint](https://render.com/deploy?repo=https://github.com/profadarshh/GYMM) or choose **New → Blueprint** in the dashboard. Select `main` and the root `render.yaml`. Keep the repository root as the working directory.
+2. Review the proposed single free Node web service in Singapore. The Blueprint does not create a database. Fill the five prompted values in Render. No deployment API tokens are needed when using the dashboard.
+
+| Key | Value to enter |
+| --- | --- |
+| APP_URL | Stable Vercel production URL with https and no trailing slash. Used for email links and allowed browser origin. |
+| DATABASE_URL | Dedicated Supabase PostgreSQL session pooler URI on port 5432, with URL-encoded password. |
+| ADMIN_EMAIL | Real owner inbox for the first password setup. |
+| BREVO_API_KEY | Transactional email key from the local .env. |
+| SENDER_EMAIL | Verified sender address from Brevo. |
+
+3. Apply the Blueprint. Startup runs the database migrations, then queues a real owner setup email on a new database. Check the assigned Render URL with `/healthz` appended. Expect HTTP 200 and OK. The bare API URL has no frontend.
+4. Set RENDER_API_ORIGIN on Vercel to the assigned HTTPS Render origin without a trailing slash. Redeploy Vercel and test `/api/health` through the frontend. If the initial setup link expired, use Forgot password on the owner portal.
+5. Code auto-deployment is off. Use **Manual Deploy → Deploy latest commit** for later releases. Blueprint configuration sync is separate. Change existing secrets through the service Environment page. Production does not allow Wi-Fi test check-ins. Configure the gym GPS before testing attendance.
+
 ## Vercel, Render and Supabase
 
 Use the repository root for both builds. Never publish .env files, secrets, local data, certificates or test account passwords. Provider access tokens belong only in the local ignored .env.deploy file. Revoke temporary tokens after provisioning.

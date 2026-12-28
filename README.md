@@ -1,5 +1,9 @@
 # Muscle Factory
 
+[![Deploy backend to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/profadarshh/GYMM)
+
+Use [the Render Blueprint checklist](DEPLOYMENT.md#render-blueprint-checklist) before deploying. The button creates the API only. Supabase and Vercel are configured separately.
+
 ## Source layout
 
 - `frontend/models` holds browser state and the same-origin API client. `frontend/views` renders screens, forms, reports and notifications. `frontend/controllers` manages navigation, scanner access and downloads. The browser entry point is `frontend/app.js`.
