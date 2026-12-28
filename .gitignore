@@ -22,3 +22,8 @@ firebase-admin.json
 *.sql.gz
 *.pem
 *.key
+.vercel/
+.supabase/
+*.crt
+*.p12
+*.pfx

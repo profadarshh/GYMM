@@ -1,11 +1,42 @@
 import pg from 'pg'
-import {env} from './config.mjs'
-pg.types.setTypeParser(1082,x=>x)
-export const pool=new pg.Pool({connectionString:env.DATABASE_URL,options:'-c timezone=Asia/Kolkata'})
-export const sql=c=>async(q,...args)=>(await c.query(q,args)).rows
-export const query=sql(pool)
-export async function tx(fn){
- const c=await pool.connect()
- try{await c.query('begin');const v=await fn(sql(c));await c.query('commit');return v}
- catch(e){await c.query('rollback');throw e}finally{c.release()}
+import { env,prod } from './config.mjs'
+import {readFileSync} from 'node:fs'
+pg.types.setTypeParser(1082, (x) => x)
+const connection = new URL(env.DATABASE_URL)
+if (prod) {
+  // The URL must not override certificate verification or the application schema.
+  connection.search = ''
+  if (connection.port === '6543') throw Error('Use a session pooler or direct Postgres connection')
+}
+export const pool = new pg.Pool({
+  connectionString: connection.href,
+  max: prod ? 5 : 10,
+  connectionTimeoutMillis: 12000,
+  ssl: prod ? {
+    rejectUnauthorized: true,
+    ...(env.DATABASE_CA_FILE ? { ca: readFileSync(env.DATABASE_CA_FILE,'utf8') } : {}),
+  } : undefined,
+  onConnect: async client => {
+    await client.query("SET TIME ZONE 'Asia/Kolkata'")
+    if (prod) await client.query('SET search_path TO gym_private')
+  },
+})
+export const sql =
+  (c) =>
+  async (q, ...args) =>
+    (await c.query(q, args)).rows
+export const query = sql(pool)
+export async function tx(fn) {
+  const c = await pool.connect()
+  try {
+    await c.query('begin')
+    const v = await fn(sql(c))
+    await c.query('commit')
+    return v
+  } catch (e) {
+    await c.query('rollback')
+    throw e
+  } finally {
+    c.release()
+  }
 }

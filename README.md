@@ -1,5 +1,12 @@
 # Muscle Factory
 
+## Source layout
+
+- `frontend/models` holds browser state and the same-origin API client. `frontend/views` renders screens, forms, reports and notifications. `frontend/controllers` manages navigation, scanner access and downloads. The browser entry point is `frontend/app.js`.
+- `backend/routes.mjs` maps HTTP endpoints to controllers. The controllers handle requests and transactions. Models own database queries and application rules. Middleware validates access. Services process delivery jobs.
+- `migrations` contains the shared PostgreSQL schema. Run all npm and Docker commands from the repository root. `npm run build` produces only the static client in `frontend/dist`.
+- Local Docker serves both halves on one origin. See [deployment instructions](DEPLOYMENT.md) for the Vercel, Render and Supabase split.
+
 Single-gym attendance and membership management for Shivam Mishra. The local stack uses Node 24, PostgreSQL 17 and configurable transactional email. Gym dates use Asia/Kolkata and prices use INR.
 
 ## Start locally

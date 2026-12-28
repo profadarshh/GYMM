@@ -1,60 +1,125 @@
-import {randomUUID} from 'node:crypto'
-import {linkOrigin,lan} from '../config.mjs'
-import {hashPassword,verifyPassword,check,secret,digest} from '../security.mjs'
-import {audit} from './audit.mjs'
-import {job,notify} from './notifications.mjs'
-export async function invite(q,a){
- const pending=a.status==='pending',purpose=pending?'activation':'reset',token=secret(),temp=secret().slice(0,18)
- check(pending||a.status==='active','Account restricted')
- await q("update delivery_jobs set status='Cancelled',payload=payload-'link'-'body' where payload->>'id'=$1 and payload ? 'link' and status in ('Failed','pending')",a.id)
- await q('delete from account_tokens where account_id=$1',a.id)
- if(pending)await q('update accounts set password_hash=$1 where id=$2',hashPassword(temp),a.id)
- await q("insert into account_tokens values($1,$2,$3,now()+$4::interval,null)",digest(token),a.id,purpose,pending?'24 hours':'30 minutes')
- const instructions=pending?'Temporary password: '+temp+' · Valid for 24 hours.':'This link expires in 30 minutes.'
- await job(q,a.id,pending?'Activate your account':'Reset your password',instructions+(lan?' Connect to the gym Wi-Fi and use a trusted test device.':''), 'email',randomUUID(),{link:linkOrigin+'/?portal='+a.role+'#'+purpose+'='+token,to:a.email})
+import { randomUUID } from 'node:crypto'
+import { linkOrigin, lan } from '../config.mjs'
+import { hashPassword, verifyPassword, check, secret, digest } from '../security.mjs'
+import { audit } from './audit.mjs'
+import { job, notify } from './notifications.mjs'
+export async function invite(q, a) {
+  const pending = a.status === 'pending',
+    purpose = pending ? 'activation' : 'reset',
+    token = secret(),
+    temp = secret().slice(0, 18)
+  check(pending || a.status === 'active', 'Account restricted')
+  await q(
+    "update delivery_jobs set status='Cancelled',payload=payload-'link'-'body' where payload->>'id'=$1 and payload ? 'link' and status in ('Failed','pending')",
+    a.id,
+  )
+  await q('delete from account_tokens where account_id=$1', a.id)
+  if (pending) await q('update accounts set password_hash=$1 where id=$2', hashPassword(temp), a.id)
+  await q(
+    'insert into account_tokens values($1,$2,$3,now()+$4::interval,null)',
+    digest(token),
+    a.id,
+    purpose,
+    pending ? '24 hours' : '30 minutes',
+  )
+  const instructions = pending
+    ? 'Temporary password: ' + temp + ' · Valid for 24 hours.'
+    : 'This link expires in 30 minutes.'
+  await job(
+    q,
+    a.id,
+    pending ? 'Activate your account' : 'Reset your password',
+    instructions + (lan ? ' Connect to the gym Wi-Fi and use a trusted test device.' : ''),
+    'email',
+    randomUUID(),
+    { link: linkOrigin + '/?portal=' + a.role + '#' + purpose + '=' + token, to: a.email },
+  )
 }
-export async function change(q,a,p){
- check(typeof p==='string'&&p.trim().length>=10&&p.length<=200&&!verifyPassword(p,a.password_hash),'Choose a different password of at least 10 characters')
- await q("update accounts set password_hash=$1,status='active' where id=$2",hashPassword(p),a.id)
- await q('delete from account_tokens where account_id=$1',a.id)
- await q('delete from sessions where account_id=$1',a.id)
- await audit(q,a.id,'Password updated',a.id)
+export async function change(q, a, p) {
+  check(
+    typeof p === 'string' && p.trim().length >= 10 && p.length <= 200 && !verifyPassword(p, a.password_hash),
+    'Choose a different password of at least 10 characters',
+  )
+  await q("update accounts set password_hash=$1,status='active' where id=$2", hashPassword(p), a.id)
+  await q('delete from account_tokens where account_id=$1', a.id)
+  await q('delete from sessions where account_id=$1', a.id)
+  await audit(q, a.id, 'Password updated', a.id)
 }
-export async function auth(q,sid,lock=''){
- const [a]=await q("select a.* from accounts a join sessions s on a.id=s.account_id where s.token_hash=$1 and expires_at>now() and status='active' "+lock,sid)
- check(a,'Sign in again',401)
- return a
+export async function auth(q, sid, lock = '') {
+  const [a] = await q(
+    "select a.* from accounts a join sessions s on a.id=s.account_id where s.token_hash=$1 and expires_at>now() and status='active' " +
+      lock,
+    sid,
+  )
+  check(a, 'Sign in again', 401)
+  return a
 }
-export async function authenticate(q,{email,password,role,remember,token,temp},op,sid){
- if(op==='setup'){
- const [a]=await q("select a.*,t.purpose from accounts a join account_tokens t on account_id=a.id where token_hash=$1 and expires_at>now() and used_at is null and status in ('active','pending') for update",digest(String(token)))
- check(a,'Link expired or already used',410)
- if(a.purpose==='activation')check(a.status==='pending'&&verifyPassword(temp,a.password_hash),'Incorrect temporary password')
- await change(q,a,password)
- await notify(q,a.id,'Welcome','Your password was updated. Sign in to continue.')
- return {role:a.role}
- }
- const [a]=await q('select * from accounts where email=lower($1) for update',String(email).trim())
- if(op==='forgot'){
- if(a?.status==='active')await invite(q,a)
- return {}
- }
- check(op==='login'&&a&&a.role===role&&['pending','active'].includes(a.status)&&typeof password==='string'&&verifyPassword(password,a.password_hash),'Invalid credentials or restricted account',401)
- if(a.status==='pending'){
- await q('delete from sessions where token_hash=$1',sid)
+export async function authenticate(q, { email, password, role, remember, token, temp }, op, sid) {
+  if (op === 'setup') {
+    const [a] = await q(
+      "select a.*,t.purpose from accounts a join account_tokens t on account_id=a.id where token_hash=$1 and expires_at>now() and used_at is null and status in ('active','pending') for update",
+      digest(String(token)),
+    )
+    check(a, 'Link expired or already used', 410)
+    if (a.purpose === 'activation')
+      check(a.status === 'pending' && verifyPassword(temp, a.password_hash), 'Incorrect temporary password')
+    await change(q, a, password)
+    await notify(q, a.id, 'Welcome', 'Your password was updated. Sign in to continue.')
+    return { role: a.role }
+  }
+  const [a] = await q('select * from accounts where email=lower($1) for update', String(email).trim())
+  if (op === 'forgot') {
+    if (a?.status === 'active') await invite(q, a)
+    return {}
+  }
+  check(
+    op === 'login' &&
+      a &&
+      a.role === role &&
+      ['pending', 'active'].includes(a.status) &&
+      typeof password === 'string' &&
+      verifyPassword(password, a.password_hash),
+    'Invalid credentials or restricted account',
+    401,
+  )
+  if (a.status === 'pending') {
+    await q('delete from sessions where token_hash=$1', sid)
 
- const t=secret()
- check((await q("insert into account_tokens select $1,account_id,purpose,expires_at,null from account_tokens where account_id=$2 and purpose='activation' and expires_at>now() limit 1 returning account_id",digest(t),a.id)).length,'Request a fresh invitation')
- return {activation:t}
- }
- const key=secret()
- await q('delete from sessions where token_hash=$1 or expires_at<now()',sid)
- await q('insert into sessions values($1,$2,now()+$3::interval)',digest(key),a.id,remember?'30 days':'8 hours')
- await audit(q,a.id,'Login',a.id)
+    const t = secret()
+    check(
+      (
+        await q(
+          "insert into account_tokens select $1,account_id,purpose,expires_at,null from account_tokens where account_id=$2 and purpose='activation' and expires_at>now() limit 1 returning account_id",
+          digest(t),
+          a.id,
+        )
+      ).length,
+      'Request a fresh invitation',
+    )
+    return { activation: t }
+  }
+  const key = secret()
+  await q('delete from sessions where token_hash=$1 or expires_at<now()', sid)
+  await q(
+    'insert into sessions values($1,$2,now()+$3::interval)',
+    digest(key),
+    a.id,
+    remember ? '30 days' : '8 hours',
+  )
+  await audit(q, a.id, 'Login', a.id)
 
- return {session:key}
+  return { session: key }
 }
-export async function updateAccount({q,op,a,b,sid,log}){
- if(op==='logout'){await q('delete from sessions where token_hash=$1',sid);await log(a.id);return}
- if(op==='password'){check(verifyPassword(b.current,a.password_hash),'Incorrect password');await change(q,a,b.password);await job(q,a.id,'Security alert','Your password has changed.');return}
+export async function updateAccount({ q, op, a, b, sid, log }) {
+  if (op === 'logout') {
+    await q('delete from sessions where token_hash=$1', sid)
+    await log(a.id)
+    return
+  }
+  if (op === 'password') {
+    check(verifyPassword(b.current, a.password_hash), 'Incorrect password')
+    await change(q, a, b.password)
+    await job(q, a.id, 'Security alert', 'Your password has changed.')
+    return
+  }
 }

@@ -1,28 +1,66 @@
 import express from 'express'
-import {createServer} from 'node:https'
-import {readFileSync} from 'node:fs'
+import { createServer } from 'node:https'
+import { readFileSync } from 'node:fs'
 import helmet from 'helmet'
-import {fileURLToPath} from 'node:url'
-import {prod,env,lan} from './config.mjs'
-import {query} from './database.mjs'
-import {migrate} from './migrate.mjs'
-import {tick} from './services/delivery.mjs'
-import {checkHost,errors} from './middleware/access.mjs'
+import { fileURLToPath } from 'node:url'
+import { prod, env, lan } from './config.mjs'
+import { query } from './database.mjs'
+import { migrate } from './migrate.mjs'
+import { tick } from './services/delivery.mjs'
+import { checkHost, errors } from './middleware/access.mjs'
 import api from './routes.mjs'
 await migrate()
-const app=express()
+const app = express()
 app.use(checkHost)
-app.use(helmet({strictTransportSecurity:prod?undefined:false,contentSecurityPolicy:{directives:{...(!prod?{'upgrade-insecure-requests':null}:{}),'connect-src':["'self'",'https://*.googleapis.com'],'worker-src':["'self'",'blob:']}}}),express.json({limit:'24kb'}))
-app.use('/api',api)
-app.get('/manifest.webmanifest',async(req,res)=>{
- const [{name}]=await query('select name from gym_settings')
- res.type('application/manifest+json').send(JSON.stringify({name,short_name:name,start_url:'/?portal=member',display:'standalone',theme_color:'#086347',background_color:'#f3f6f4',icons:[{src:'/icon.svg',sizes:'any',type:'image/svg+xml'}]}))
+app.use(
+  helmet({
+    strictTransportSecurity: prod ? undefined : false,
+    contentSecurityPolicy: {
+      directives: {
+        ...(!prod ? { 'upgrade-insecure-requests': null } : {}),
+        'connect-src': ["'self'", 'https://*.googleapis.com'],
+        'worker-src': ["'self'", 'blob:'],
+      },
+    },
+  }),
+  express.json({ limit: '24kb' }),
+)
+app.use('/api', api)
+app.get('/manifest.webmanifest', async (req, res) => {
+  const [{ name }] = await query('select name from gym_settings')
+  res
+    .type('application/manifest+json')
+    .send(
+      JSON.stringify({
+        name,
+        short_name: name,
+        start_url: '/?portal=member',
+        display: 'standalone',
+        theme_color: '#086347',
+        background_color: '#f3f6f4',
+        icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }],
+      }),
+    )
 })
-app.get('/icon.svg',(req,res)=>res.type('svg').send('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#086347"/><path stroke="white" stroke-width="9" fill="none" d="M20 39V20H39M61 20H80V39M80 61V80H61M39 80H20V61M30 50H70"/></svg>'))
-app.use(express.static(fileURLToPath(new URL('../frontend/dist/',import.meta.url))))
+app.get('/icon.svg', (req, res) =>
+  res
+    .type('svg')
+    .send(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#086347"/><path stroke="white" stroke-width="9" fill="none" d="M20 39V20H39M61 20H80V39M80 61V80H61M39 80H20V61M30 50H70"/></svg>',
+    ),
+)
+app.use(express.static(fileURLToPath(new URL('../frontend/dist/', import.meta.url))))
 app.use(errors)
-app.get('/favicon.ico',(req,res)=>res.redirect('/icon.svg'))
-app.listen(env.PORT||4173,env.HOST||'127.0.0.1')
-if(lan)createServer({key:readFileSync('/run/gym-tls/server.key'),cert:readFileSync('/run/gym-tls/server.pem'),minVersion:'TLSv1.2'},app).listen(4444,'0.0.0.0')
+app.get('/favicon.ico', (req, res) => res.redirect('/icon.svg'))
+app.listen(env.PORT || 4173, env.HOST || '127.0.0.1')
+if (lan)
+  createServer(
+    {
+      key: readFileSync('/run/gym-tls/server.key'),
+      cert: readFileSync('/run/gym-tls/server.pem'),
+      minVersion: 'TLSv1.2',
+    },
+    app,
+  ).listen(4444, '0.0.0.0')
 tick()
-setInterval(tick,10000)
+setInterval(tick, 10000)
