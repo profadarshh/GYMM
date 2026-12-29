@@ -112,6 +112,23 @@ document.onclick = async (e) => {
       localStorage.theme = document.documentElement.classList.toggle('dark') ? 'dark' : 'light'
       return
     }
+    if (k === 'brandPreset') {
+      const form = el.closest('form')
+      if (!form) return
+      form.querySelector('[name=brand_color]').value = id
+      form.querySelector('[name=brand_on_color]').value = el.dataset.brandOn
+      form.querySelector('[name=brand_name]').value = el.dataset.brandName
+      form.querySelectorAll('[data-k="brandPreset"]').forEach((button) => button.classList.toggle('selected', button === el))
+      form.querySelectorAll('[data-brand-preview]').forEach((preview) => {
+        preview.style.setProperty('--preview-brand', id)
+        preview.style.setProperty('--preview-on', el.dataset.brandOn)
+      })
+      return
+    }
+    if (k === 'brandApply') {
+      el.closest('form')?.requestSubmit()
+      return
+    }
     if (
       [
         'forgot',

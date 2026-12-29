@@ -39,7 +39,7 @@ app.get('/healthz', async (_req, res) => {
 })
 app.use('/api', api)
 app.get('/manifest.webmanifest', async (req, res) => {
-  const [{ name }] = await query('select name from gym_settings')
+  const [{ name, brand_color }] = await query('select name,brand_color from gym_settings')
   res
     .type('application/manifest+json')
     .send(
@@ -53,7 +53,7 @@ app.get('/manifest.webmanifest', async (req, res) => {
         orientation: 'portrait-primary',
         prefer_related_applications: false,
         categories: ['fitness', 'lifestyle'],
-        theme_color: '#086347',
+        theme_color: brand_color || '#C5F529',
         background_color: '#f3f6f4',
         icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }],
       }),

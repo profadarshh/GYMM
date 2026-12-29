@@ -4,7 +4,7 @@ import { firebase } from '../config.mjs'
 export async function health(sid) {
   return (
     await query(
-      'select name,current_date today,exists(select 1 from sessions where token_hash=$1 and expires_at>now()) "signedIn" from gym_settings',
+      'select name,brand_color,brand_on_color,brand_name,current_date today,exists(select 1 from sessions where token_hash=$1 and expires_at>now()) "signedIn" from gym_settings',
       sid,
     )
   )[0]
@@ -18,7 +18,7 @@ export async function dashboard(a, sid, { from, to }) {
   const [qr] = admin ? await query('select payload,created_at from qr_codes where revoked_at is null') : []
   return {
     a,
-    gym: admin ? gym : { name: gym.name, address: gym.address, contact: gym.contact, today: gym.today },
+    gym: admin ? gym : { name: gym.name, address: gym.address, contact: gym.contact, today: gym.today, brand_color: gym.brand_color, brand_on_color: gym.brand_on_color, brand_name: gym.brand_name },
     qr,
     members: (
       await query(

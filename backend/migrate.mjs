@@ -11,7 +11,7 @@ export async function migrate() {
       await q('CREATE SCHEMA IF NOT EXISTS gym_private')
       await q('REVOKE ALL ON SCHEMA gym_private FROM PUBLIC')
     }
-    for (const file of ['001_initial.sql', '002.sql', '003_plans.sql', '004_security_ads.sql', '005_campaign_controls.sql'])
+    for (const file of ['001_initial.sql', '002.sql', '003_plans.sql', '004_security_ads.sql', '005_campaign_controls.sql', '006_brand_theme.sql'])
       await q(
         (await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8')).replace(
           /BEGIN;|COMMIT;/gi,

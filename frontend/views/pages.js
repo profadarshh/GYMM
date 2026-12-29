@@ -18,6 +18,7 @@ import {
   data,
   gym,
   account,
+  brandPresets,
   member,
   admin,
   ui,
@@ -271,7 +272,14 @@ export function render() {
           : 'Location configured',
       form(
         'settings',
-        field('name', 'Gym name', gym.name) +
+        '<div class="appearance-panel"><div class="appearance-heading"><div><span class="eyebrow">DESIGN SYSTEM</span><h2>Appearance &amp; Branding</h2><p>Choose the global accent used across both portals. Preview it before saving.</p></div><span class="theme-chip">' + esc(gym.brand_name || 'Athletic Lime') + '</span></div>' +
+          '<div class="brand-presets" role="group" aria-label="Global brand-color presets">' +
+          brandPresets.map((p) => '<button type="button" class="brand-preset' + (p[1].toLowerCase() === String(gym.brand_color || '').toLowerCase() ? ' selected' : '') + '" data-k="brandPreset" data-id="' + esc(p[1]) + '" data-brand-on="' + esc(p[2]) + '" data-brand-name="' + esc(p[0]) + '"><span class="brand-swatch" style="background:' + p[1] + ';color:' + p[2] + '">Aa</span><span>' + esc(p[0]) + '</span></button>').join('') +
+          '</div><input type="hidden" name="brand_color" value="' + esc(gym.brand_color || brandPresets[0][1]) + '"><input type="hidden" name="brand_on_color" value="' + esc(gym.brand_on_color || brandPresets[0][2]) + '"><input type="hidden" name="brand_name" value="' + esc(gym.brand_name || brandPresets[0][0]) + '">' +
+          '<div class="brand-previews"><div class="brand-preview" data-brand-preview="light"><span class="preview-label">Light preview</span><strong>' + esc(gym.name) + '</strong><button type="button" class="preview-button">Primary action</button></div><div class="brand-preview dark-preview" data-brand-preview="dark"><span class="preview-label">Dark preview</span><strong>' + esc(gym.name) + '</strong><button type="button" class="preview-button">Primary action</button></div></div>' +
+          '<div class="appearance-actions">' + btn('Apply global theme', 'brandApply', '', 'primary') + '<small>Owner-only · preserves each user’s light/dark preference</small></div></div>' +
+          '<h3 class="settings-subhead">Gym identity</h3>' +
+          field('name', 'Gym name', gym.name) +
           field('contact', 'Contact email', gym.contact, 'email', true) +
           field('address', 'Address', gym.address, 'text', true) +
           '<div class="location-choice"><p>Choose the gym entrance on the map, then set the area where members can check in.</p>' + btn('Choose location on map', 'map') + '</div><details class="location-coordinates"><summary>Advanced: coordinates</summary>' + field('lat', 'Latitude', gym.latitude, 'number', true) +

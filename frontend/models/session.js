@@ -1,7 +1,28 @@
 export let data, gym, account, member, admin
 export const ui = { page: 'Home', range: '', offset: 0, unreadOnly: false }
+export const brandPresets = [
+  ['Athletic Lime', '#C5F529', '#141719', '#506600'],
+  ['Red', '#DC2626', '#FFFFFF', '#B91C1C'],
+  ['Blue', '#2563EB', '#FFFFFF', '#1D4ED8'],
+  ['Orange', '#EA580C', '#FFFFFF', '#C2410C'],
+  ['Emerald', '#16A34A', '#FFFFFF', '#166534'],
+  ['Teal', '#0D9488', '#FFFFFF', '#0F766E'],
+  ['Violet', '#7C3AED', '#FFFFFF', '#6D28D9'],
+  ['Magenta', '#DB2777', '#FFFFFF', '#BE185D'],
+  ['Gold', '#CA8A04', '#141719', '#854D0E'],
+]
+export function applyBrandTheme() {
+  if (typeof document === 'undefined' || !gym) return
+  const preset = brandPresets.find((x) => x[1].toLowerCase() === String(gym.brand_color || '').toLowerCase())
+  const root = document.documentElement
+  root.style.setProperty('--brand', gym.brand_color || '#C5F529')
+  root.style.setProperty('--brand-on', gym.brand_on_color || '#141719')
+  root.style.setProperty('--brand-text', preset?.[3] || gym.brand_color || '#506600')
+  root.style.setProperty('--brand-name', gym.brand_name || preset?.[0] || 'Athletic Lime')
+}
 export function setGym(value) {
   gym = value
+  applyBrandTheme()
 }
 export function applyState(value) {
   data = value
@@ -9,6 +30,7 @@ export function applyState(value) {
   account = data.a
   admin = account.role === 'admin'
   member = data.members[0]
+  applyBrandTheme()
 }
 export function signOut() {
   account = data = member = null

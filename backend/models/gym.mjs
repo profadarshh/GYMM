@@ -10,6 +10,15 @@ export async function activePoster() {
 }
 export async function configure({ q, b, op, id, log, g }) {
   if (op === 'settings') {
+    const presets = {
+      '#C5F529': ['Athletic Lime', '#141719'], '#DC2626': ['Red', '#FFFFFF'],
+      '#2563EB': ['Blue', '#FFFFFF'], '#EA580C': ['Orange', '#FFFFFF'],
+      '#16A34A': ['Emerald', '#FFFFFF'], '#0D9488': ['Teal', '#FFFFFF'],
+      '#7C3AED': ['Violet', '#FFFFFF'], '#DB2777': ['Magenta', '#FFFFFF'],
+      '#CA8A04': ['Gold', '#141719'],
+    }
+    const color = String(b.brand_color || g.brand_color || '#C5F529').toUpperCase()
+    const preset = presets[color]
     check(
       b.name?.trim() &&
         ((!b.lat && !b.lon) ||
@@ -19,8 +28,9 @@ export async function configure({ q, b, op, id, log, g }) {
         Number.isFinite(+b.radius) && +b.radius >= 10 && +b.radius <= 2000 &&
         /^\d{1,3}(,\d{1,3})*$/.test(b.reminders),
     )
+    check(preset && (!b.brand_on_color || b.brand_on_color.toUpperCase() === preset[1]), 'Invalid brand theme')
     const [after] = await q(
-      'update gym_settings set name=$1,address=$2,contact=$3,latitude=$4,longitude=$5,radius_m=$6,accuracy=$7,reminders=$8 returning *',
+      'update gym_settings set name=$1,address=$2,contact=$3,latitude=$4,longitude=$5,radius_m=$6,accuracy=$7,reminders=$8,brand_color=$9,brand_on_color=$10,brand_name=$11 returning *',
       b.name,
       b.address,
       b.contact,
@@ -29,6 +39,9 @@ export async function configure({ q, b, op, id, log, g }) {
       b.radius,
       b.accuracy,
       b.reminders,
+      color,
+      preset[1],
+      preset[0],
     )
     await log(null, g, after)
     return
