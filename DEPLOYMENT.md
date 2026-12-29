@@ -14,7 +14,7 @@
 | BREVO_API_KEY | Transactional email key from the local .env. |
 | SENDER_EMAIL | Verified sender address from Brevo. |
 
-3. Apply the Blueprint. Startup runs the database migrations, then queues a real owner setup email on a new database. Check the assigned Render URL with `/healthz` appended. Expect HTTP 200 and OK. The bare API URL has no frontend.
+3. Apply the Blueprint. Startup runs the database migrations, then queues a real owner setup email on a new database. Check the assigned Render URL with `/healthz` appended. Expect HTTP 200 and OK. The same origin serves the Next.js frontend and API.
 4. Set `RENDER_API_ORIGIN` on Vercel to `https://apii.algions.com`. Redeploy Vercel and test `/api/health` through the frontend. If the initial setup link expired, use Forgot password on the owner portal.
 5. Code auto-deployment is off. Use **Manual Deploy → Deploy latest commit** for later releases. Blueprint configuration sync is separate. Change existing secrets through the service Environment page. Production does not allow Wi-Fi test check-ins. Configure the gym GPS before testing attendance.
 

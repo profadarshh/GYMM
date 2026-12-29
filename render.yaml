@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=https://render.com/schema/render.yaml.json
-# Backend only. Use the repository root so npm and migrations are available.
+# Full-stack app. Use the repository root so Next, npm and migrations are available.
 services:
   - type: web
     name: muscle-factory-api
@@ -8,7 +8,7 @@ services:
     plan: free
     region: singapore
     autoDeployTrigger: "off"
-    buildCommand: npm ci --omit=dev && node --check backend/server.mjs
+    buildCommand: npm ci --omit=dev && npm run build && node --check backend/server.mjs
     startCommand: npm start
     healthCheckPath: /healthz
     envVars:
