@@ -10,14 +10,8 @@ export async function activePoster() {
 }
 export async function configure({ q, b, op, id, log, g }) {
   if (op === 'settings') {
-    const presets = {
-      '#C5F529': ['Athletic Lime', '#141719'], '#DC2626': ['Red', '#FFFFFF'],
-      '#2563EB': ['Blue', '#FFFFFF'], '#EA580C': ['Orange', '#FFFFFF'],
-      '#16A34A': ['Emerald', '#FFFFFF'], '#0D9488': ['Teal', '#FFFFFF'],
-      '#7C3AED': ['Violet', '#FFFFFF'], '#DB2777': ['Magenta', '#FFFFFF'],
-      '#CA8A04': ['Gold', '#141719'],
-    }
-    const color = String(b.brand_color || g.brand_color || '#C5F529').toUpperCase()
+    const presets = { '#086347': ['Green & White', '#FFFFFF'] }
+    const color = '#086347'
     const preset = presets[color]
     check(
       b.name?.trim() &&

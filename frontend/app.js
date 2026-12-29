@@ -1,4 +1,4 @@
-import { data, gym, account, ui, person, shift, applyState, setGym, signOut } from './models/session.js'
+import { data, gym, account, ui, person, shift, applyState, setGym, signOut, applyBrandTheme } from './models/session.js'
 import { api } from './models/api.js'
 import { $, root, dlg, role, toast, esc, modal, btn } from './views/components.js'
 import { login } from './views/auth.js'
@@ -110,6 +110,7 @@ document.onclick = async (e) => {
     }
     if (k === 'theme') {
       localStorage.theme = document.documentElement.classList.toggle('dark') ? 'dark' : 'light'
+      applyBrandTheme()
       return
     }
     if (k === 'brandPreset') {
