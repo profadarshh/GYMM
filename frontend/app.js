@@ -89,7 +89,7 @@ document.onclick = async (e) => {
       if (!$('dialog form[data-dirty]') || confirm('Discard changes?')) dlg.close()
       return
     }
-    if (k === 'menu') return $('nav').classList.toggle('open')
+    if (k === 'menu') return document.querySelector('.owner')?.classList.toggle('menu-open')
     if (k === 'theme') {
       localStorage.theme = document.documentElement.classList.toggle('dark') ? 'dark' : 'light'
       return

@@ -61,15 +61,29 @@ const routes = {
   Scan: ScanLine,
 }
 export function layout() {
-  const nav = admin
-    ? Object.keys(routes).slice(0, 10)
-    : ['Home', 'Attendance', 'Scan', 'Membership', 'Profile']
+  const groups = admin
+    ? [
+        ['Overview', ['Home']],
+        ['Operations', ['Members', 'Attendance', 'Plans', 'QR code', 'Reports']],
+        ['Communication', ['Notifications', 'Activity']],
+        ['Configuration', ['Settings', 'Profile']],
+      ]
+    : [['Your space', ['Home', 'Attendance', 'Scan', 'Membership', 'Profile']]]
   root.innerHTML =
     '<div class="' +
     (admin ? 'owner' : 'member') +
     '"><nav aria-label="Main navigation">' +
     brand() +
-    nav.map((n) => btn(icon(routes[n]) + n, 'nav', n)).join('') +
+    groups
+      .map(
+        ([label, items]) =>
+          '<div class="nav-group"><span class="nav-group-label">' +
+          label +
+          '</span>' +
+          items.map((n) => btn(icon(routes[n]) + '<span>' + n + '</span>', 'nav', n)).join('') +
+          '</div>',
+      )
+      .join('') +
     '</nav><main><header>' +
     (admin ? btn(icon(Menu), 'menu') : brand()) +
     '<div class="header-context"><span class="eyebrow">' + (admin ? 'GYM OPERATIONS' : 'YOUR TRAINING SPACE') + '</span></div><div>' +
