@@ -10,7 +10,7 @@ self.addEventListener('push', (e) => {
   let raw = {}
   try { raw = e.data?.json?.() || {} } catch { raw = { body: e.data?.text?.() || '' } }
   const payload = raw.data || raw
-  e.waitUntil(self.registration.showNotification(payload.title || 'Muscle Factory', { body: payload.body || 'You have a new gym update.', icon: '/icon.svg', badge: '/icon.svg', tag: 'muscle-factory-update', data: { url: '/?portal=member&inbox=1' } }))
+  e.waitUntil(self.registration.showNotification(payload.title || 'Your gym', { body: payload.body || 'You have a new gym update.', icon: '/icon.svg', badge: '/icon.svg', tag: 'muscle-factory-update', data: { url: '/?portal=member&inbox=1' } }))
 })
 self.addEventListener('notificationclick', (e) => {
   e.notification.close()

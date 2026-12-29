@@ -708,6 +708,11 @@ article[data-page='Plans'] > section { border-left: 3px solid #a68b50; }
 .announcement-preview p { white-space:pre-wrap; margin:0 0 12px; }
 .announcement-preview small { color:var(--muted); }
 .preview-actions { justify-content:flex-end; }
+.ad-popup { padding:24px; text-align:center; }
+.ad-popup .ad-mark { margin:0 auto 14px; width:52px; height:52px; }
+.ad-popup h2 { margin:12px 0 8px; }
+.ad-popup p { white-space:pre-wrap; color:var(--muted); }
+.settings-subhead { margin:28px 0 8px; font-size:18px; }
 .notification-symbol, .notice-icon { display: grid; place-items: center; flex-shrink: 0; width: 52px; height: 52px; background: var(--soft); color: var(--accent); border-radius: 17px; }
 .notification-symbol svg { width: 26px; height: 26px; }
 .permission-copy { flex: 1 1 260px; }

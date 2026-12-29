@@ -1,5 +1,5 @@
 import { Bell, BellRing, CheckCheck } from 'lucide'
-import { data, ui, stamp } from '../models/session.js'
+import { data, gym, ui, stamp } from '../models/session.js'
 import { $, esc, icon, btn, line } from '../views/components.js'
 function bell() {
   const count = data.notes.filter((n) => !n.read_at).length
@@ -29,7 +29,7 @@ function pushPanel() {
 }
 function advertisementRail() {
   return data.ads?.length
-    ? '<section class="ad-rail" aria-label="Gym announcements"><span class="eyebrow">FROM MUSCLE FACTORY</span>' + data.ads.map((a) => '<article class="ad-card"><span class="ad-mark">MF</span><div><h3>' + esc(a.title) + '</h3><p>' + esc(a.body) + '</p></div></article>').join('') + '</section>'
+    ? '<section class="ad-rail" aria-label="Gym announcements"><span class="eyebrow">FROM ' + esc(gym.name || 'YOUR GYM') + '</span>' + data.ads.map((a) => '<article class="ad-card"><span class="ad-mark">' + esc((gym.name || 'GYM').slice(0, 2).toUpperCase()) + '</span><div><h3>' + esc(a.title) + '</h3><p>' + esc(a.body) + '</p></div></article>').join('') + '</section>'
     : ''
 }
 function inboxView() {

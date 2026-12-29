@@ -9,7 +9,7 @@ import { render } from './views/pages.js'
 import { openForm } from './views/dialogs.js'
 import { download } from './controllers/reports.js'
 import { locationFix, scan } from './controllers/scanner.js'
-import { refreshInbox, load } from './controllers/navigation.js'
+import { refreshInbox, load, showAdvertisementPopup, markAdvertisementSeen } from './controllers/navigation.js'
 let debounce, reg, pendingAnnouncement
 document.oninput = (e) => {
   if (e.target.id === 'member-search') {
@@ -60,6 +60,12 @@ document.onclick = async (e) => {
       dlg.close()
       await load()
       return toast('Announcement queued')
+    }
+    if (k === 'dismissAd') {
+      markAdvertisementSeen(id)
+      dlg.close()
+      setTimeout(() => showAdvertisementPopup(true), 80)
+      return
     }
     if (k === 'deleteAnnouncement') {
       if (!confirm('Delete this announcement from every member inbox?')) return
@@ -228,6 +234,8 @@ document.onsubmit = async (e) => {
         'Review announcement',
         '<div class="announcement-preview"><span class="eyebrow">MUSCLE FACTORY · ' + esc(audience) + '</span><h2>' + esc(b.title) + '</h2><p>' + esc(b.body) + '</p><small>' + (b.due ? 'Scheduled for ' + esc(b.due) : 'Send now') + '</small></div><div class="actions preview-actions">' + btn('Cancel', 'close') + btn('Send announcement', 'sendAnnouncement', '', 'primary') + '</div>',
       )
+      const previewBrand = $('.announcement-preview .eyebrow')
+      if (previewBrand) previewBrand.textContent = (gym.name || 'Your gym') + ' · ' + audience
       return
     }
     if (
@@ -266,7 +274,7 @@ document.onsubmit = async (e) => {
 document.documentElement.classList.toggle('dark', localStorage.theme === 'dark')
 if ('serviceWorker' in navigator) reg = navigator.serviceWorker.register('/sw.js', { type: 'module' })
 async function boot() {
-  root.innerHTML = '<main class="startup" aria-busy="true"><div class="startup-mark">MF</div><p class="eyebrow">MUSCLE FACTORY</p><h1>Your next<br>stronger day.</h1><div class="startup-track" aria-hidden="true"></div><p role="status">Preparing your gym space…</p></main>'
+  root.innerHTML = '<main class="startup" aria-busy="true"><div class="startup-mark">MF</div><p class="eyebrow">YOUR GYM</p><h1>Your next<br>stronger day.</h1><div class="startup-track" aria-hidden="true"></div><p role="status">Preparing your gym space…</p></main>'
   const slow = setTimeout(() => {
     const status = root.querySelector('.startup [role="status"]')
     if (status) status.textContent = 'Waking up your gym space. This may take a moment…'

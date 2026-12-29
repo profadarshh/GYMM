@@ -1,9 +1,10 @@
-import { root, role, btn, field, form, panel, line, brand, pw, newPw } from '../views/components.js'
+import { root, role, btn, field, form, panel, line, brand, pw, newPw, esc } from '../views/components.js'
+import { gym } from '../models/session.js'
 export function login() {
   const activation = location.hash.startsWith('#activation='),
     setup = activation || location.hash.startsWith('#reset=')
   root.innerHTML =
-    '<main class="signin"><aside class="signin-story"><p class="eyebrow">MUSCLE FACTORY</p><h2>Make room<br>for stronger.</h2><p>Your membership, your progress, your next session.<br>All in one place.</p><div class="story-footer">SHOW UP. BUILD STRENGTH. REPEAT.</div></aside>' +
+    '<main class="signin"><aside class="signin-story"><p class="eyebrow">' + esc(gym?.name || 'YOUR GYM') + '</p><h2>Make room<br>for stronger.</h2><p>Your membership, your progress, your next session.<br>All in one place.</p><div class="story-footer">SHOW UP. BUILD STRENGTH. REPEAT.</div></aside>' +
     panel(
       brand(),
       setup

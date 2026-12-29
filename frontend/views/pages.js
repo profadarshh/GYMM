@@ -44,7 +44,7 @@ import {
   brand,
 } from '../views/components.js'
 import { visits, rows } from '../views/roster.js'
-import { bell, updateInbox, pushPanel, preview, inboxView, advertisementRail } from '../views/notifications.js'
+import { bell, updateInbox, pushPanel, preview, inboxView } from '../views/notifications.js'
 import { reportUI, makeReport } from '../views/reports.js'
 const routes = {
   Home: House,
@@ -84,9 +84,10 @@ export function render() {
     .forEach((b) => b.classList.toggle('selected', b.dataset.id === ui.page))
   const t = gym.today,
     V = data.visits,
-    R = data.members
+    R = data.members,
+    gymEyebrow = esc((gym.name || 'Your gym').toUpperCase())
   const descriptions = { Members: 'Your community, all in one place.', Attendance: 'Every visit is a step forward.', Plans: 'Memberships built around your members.', Reports: 'A clear view of your gym.', Notifications: 'Stay connected with your community.', Activity: 'A record of what changed.', Settings: 'The details that make this your gym.', Profile: 'Your account. Your preferences.', Membership: 'Everything you need for your next session.' }
-  let h = '<div class="page-heading"><p class="eyebrow">' + (admin ? 'MUSCLE FACTORY / OPERATIONS' : 'MUSCLE FACTORY / MEMBERS') + '</p><h1>' + ui.page + '</h1><p>' + (descriptions[ui.page] || '') + '</p></div>'
+  let h = '<div class="page-heading"><p class="eyebrow">' + gymEyebrow + (admin ? ' / OPERATIONS' : ' / MEMBERS') + '</p><h1>' + ui.page + '</h1><p>' + (descriptions[ui.page] || '') + '</p></div>'
   if (ui.page === 'Home') {
     const today = V.filter((v) => v.gym_date === t),
       soon = R.filter((m) => m.validity === 'Expiring soon').sort((a, b) =>
@@ -140,7 +141,7 @@ export function render() {
         ) +
         card() +
         panel('Visits this month', V.filter((v) => v.gym_date.startsWith(t.slice(0, 7))).length)
-    h += advertisementRail() + '<div id="latest" aria-live="polite">' + preview() + '</div>'
+    h += '<div id="latest" aria-live="polite">' + preview() + '</div>'
     h += panel('Recent attendance', visits(V.slice(0, 6)))
   }
   if (ui.page === 'Members')
@@ -187,19 +188,20 @@ export function render() {
         line(esc(account.email), admin ? 'Gym Owner' : esc(member.code)) +
           esc(account.phone || '') +
           '<p>' +
+          esc(gym.address || '') +
+          '</p><p>' +
           esc(gym.contact) +
           '</p>' +
           btn('Change password', 'password') +
           btn('Theme', 'theme') +
           btn(icon(LogOut) + ' Log out', 'logout'),
       ) +
-      pushPanel() +
+      '<h2 class="settings-subhead">Notification settings</h2>' + pushPanel() +
       btn(icon(Bell) + ' Notifications', 'nav', 'Notifications')
   if (ui.page === 'Notifications') {
     h +=
       (admin ? primary('New announcement', 'announce') + btn('New advertisement', 'ad') : '') +
-      pushPanel() +
-      (!admin ? advertisementRail() : '') +
+      '' +
       '<section id="inbox" aria-live="polite">' +
       inboxView() +
       '</section>'
@@ -303,6 +305,8 @@ export function render() {
       (ui.page === 'Reports' ? reportUI() : calendar())
   $('article').dataset.page = ui.page
   $('article').innerHTML = h
+  document.querySelectorAll('.intro-emblem').forEach((el) => (el.textContent = (gym.name || 'GYM').slice(0, 2).toUpperCase()))
+  document.querySelectorAll('.dashboard-intro .eyebrow').forEach((el) => (el.textContent = (gym.name || 'YOUR GYM').toUpperCase() + ' · DAILY OVERVIEW'))
   updateInbox()
   if (ui.page === 'Members') rows()
   if (ui.page === 'Reports') makeReport()

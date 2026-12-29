@@ -18,7 +18,7 @@ export async function dashboard(a, sid, { from, to }) {
   const [qr] = admin ? await query('select payload,created_at from qr_codes where revoked_at is null') : []
   return {
     a,
-    gym: admin ? gym : { name: gym.name, contact: gym.contact, today: gym.today },
+    gym: admin ? gym : { name: gym.name, address: gym.address, contact: gym.contact, today: gym.today },
     qr,
     members: (
       await query(
