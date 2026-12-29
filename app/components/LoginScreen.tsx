@@ -45,7 +45,7 @@ export function LoginScreen({ gymName = 'Algions Gym' }: { gymName?: string }) {
         setError('Password updated. Sign in with your new password.')
         return
       }
-      await api('auth/login', { role, email, password, remember })
+      await api('auth/login', { role: role === 'owner' ? 'admin' : 'member', email, password, remember })
       router.replace(role === 'owner' ? '/owner' : '/member')
       router.refresh()
     } catch (cause) {
