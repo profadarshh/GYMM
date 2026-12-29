@@ -3,7 +3,7 @@ export function login() {
   const activation = location.hash.startsWith('#activation='),
     setup = activation || location.hash.startsWith('#reset=')
   root.innerHTML =
-    '<main class="signin">' +
+    '<main class="signin"><aside class="signin-story"><p class="eyebrow">MUSCLE FACTORY</p><h2>Make room<br>for stronger.</h2><p>Your membership, your progress, your next session.<br>All in one place.</p><div class="story-footer">SHOW UP. BUILD STRENGTH. REPEAT.</div></aside>' +
     panel(
       brand(),
       setup

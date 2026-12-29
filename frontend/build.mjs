@@ -12,3 +12,4 @@ await build({
   splitting: true,
 })
 for (const f of ['index.html', 'styles.css']) await copyFile(new URL(f, root), new URL('dist/' + f, root))
+await copyFile(new URL('../node_modules/leaflet/dist/leaflet.css', root), new URL('dist/leaflet.css', root))

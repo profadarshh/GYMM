@@ -52,6 +52,11 @@ document.onclick = async (e) => {
   const { k, id } = el.dataset,
     m = data?.members.find((x) => x.id === id) || {}
   try {
+    if (k === 'reconnect') return boot()
+    if (k === 'map') {
+      const { openLocationMap } = await import('./controllers/location-map.js')
+      return openLocationMap()
+    }
     if (k === 'show') {
       const i = el.previousElementSibling
       i.type = i.type === 'password' ? 'text' : 'password'
@@ -136,7 +141,7 @@ document.onclick = async (e) => {
     if (k === 'test') return toast((await api(k, await locationFix())).message)
     if (k === 'print') return window.print()
     if (k === 'download') {
-      if ($('form[data-op=ui.range][data-dirty]')) throw Error('Apply the dates before exporting.')
+      if ($('form[data-op="range"][data-dirty]')) throw Error('Apply the dates before exporting.')
       return await download(id)
     }
     if (
@@ -232,6 +237,11 @@ document.onsubmit = async (e) => {
 document.documentElement.classList.toggle('dark', localStorage.theme === 'dark')
 if ('serviceWorker' in navigator) reg = navigator.serviceWorker.register('/sw.js', { type: 'module' })
 async function boot() {
+  root.innerHTML = '<main class="startup" aria-busy="true"><div class="startup-mark">MF</div><p class="eyebrow">MUSCLE FACTORY</p><h1>Your next<br>stronger day.</h1><div class="startup-track" aria-hidden="true"></div><p role="status">Preparing your gym space…</p></main>'
+  const slow = setTimeout(() => {
+    const status = root.querySelector('.startup [role="status"]')
+    if (status) status.textContent = 'Waking up your gym space. This may take a moment…'
+  }, 7000)
   try {
     setGym(await api('health'))
     document.title = gym.name
@@ -243,7 +253,9 @@ async function boot() {
       if (e.message !== 'Sign in again') toast(e.message)
     }
   } catch {
-    root.textContent = 'Service unavailable. Refresh to try again.'
+    root.innerHTML = '<main class="startup"><div class="startup-mark">MF</div><p class="eyebrow">LET’S RECONNECT</p><h1>Your gym will<br>be right here.</h1><p>We could not connect. Check your connection and try again.</p><button class="primary" data-k="reconnect">Try again</button></main>'
+  } finally {
+    clearTimeout(slow)
   }
 }
 window.addEventListener('hashchange', () => {

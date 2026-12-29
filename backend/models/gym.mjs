@@ -16,6 +16,7 @@ export async function configure({ q, b, op, id, log, g }) {
           (b.lat !== '' && b.lon !== '' && Math.abs(+b.lat) <= 90 && Math.abs(+b.lon) <= 180)) &&
         +b.accuracy >= 1 &&
         +b.accuracy <= 500 &&
+        Number.isFinite(+b.radius) && +b.radius >= 10 && +b.radius <= 2000 &&
         /^\d{1,3}(,\d{1,3})*$/.test(b.reminders),
     )
     const [after] = await q(

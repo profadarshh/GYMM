@@ -9,7 +9,7 @@ function reportUI() {
         field('to', 'To', ui.range.split('to=')[1] || gym.today, 'date'),
       'Apply period',
     ) +
-    select('report', 'Report', [
+    '<div class="report-toolbar">' + select('report', 'Report', [
       'Attendance',
       'Manual',
       'Corrections',
@@ -19,7 +19,7 @@ function reportUI() {
       'Expiring soon',
     ]) +
     select('target', 'Member', options()) +
-    ['CSV', 'XLSX', 'PDF'].map((f) => btn(f, 'download', f)).join('') +
+    '<div class="export-actions"><span class="eyebrow">EXPORT</span>' + ['CSV', 'XLSX', 'PDF'].map((f) => btn(f, 'download', f)).join('') + '</div></div>' +
     '<section id="results"></section>'
   )
 }
@@ -64,8 +64,6 @@ function makeReport() {
     ...records.map(([i, d, v]) => [person(i).code, person(i).name, d, v]),
     ['Total', records.length],
   ]
-  $('#results').innerHTML = report
-    .map((r) => line(esc(r.slice(0, 2).join(' · ')), esc(r.slice(2).join(' · '))))
-    .join('')
+  $('#results').innerHTML = '<div class="report-summary"><div><p class="eyebrow">' + esc(gym.name) + '</p><h2>' + esc(type) + '</h2><p>' + esc(date(from) + ' — ' + date(to)) + '</p></div><div class="record-count"><b>' + records.length + '</b><span>records</span></div></div><div class="report-table-wrap"><table><thead><tr>' + report[1].map(v => '<th scope="col">' + esc(v) + '</th>').join('') + '</tr></thead><tbody>' + report.slice(2, -1).map(row => '<tr>' + row.map(v => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' + (!records.length ? '<p class="empty-state">No records for this period. Try another date range.</p>' : '')
 }
 export { report, reportUI, makeReport }

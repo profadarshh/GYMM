@@ -67,12 +67,12 @@ export function layout() {
   root.innerHTML =
     '<div class="' +
     (admin ? 'owner' : 'member') +
-    '"><nav>' +
+    '"><nav aria-label="Main navigation">' +
     brand() +
     nav.map((n) => btn(icon(routes[n]) + n, 'nav', n)).join('') +
     '</nav><main><header>' +
     (admin ? btn(icon(Menu), 'menu') : brand()) +
-    '<div>' +
+    '<div class="header-context"><span class="eyebrow">' + (admin ? 'GYM OPERATIONS' : 'YOUR TRAINING SPACE') + '</span></div><div>' +
     btn(icon(Moon), 'theme') +
     btn(bell(), 'nav', 'Notifications') +
     btn(esc(account.name), 'nav', 'Profile') +
@@ -85,7 +85,8 @@ export function render() {
   const t = gym.today,
     V = data.visits,
     R = data.members
-  let h = '<h1>' + ui.page + '</h1>'
+  const descriptions = { Members: 'Your community, all in one place.', Attendance: 'Every visit is a step forward.', Plans: 'Memberships built around your members.', Reports: 'A clear view of your gym.', Notifications: 'Stay connected with your community.', Activity: 'A record of what changed.', Settings: 'The details that make this your gym.', Profile: 'Your account. Your preferences.', Membership: 'Everything you need for your next session.' }
+  let h = '<div class="page-heading"><p class="eyebrow">' + (admin ? 'MUSCLE FACTORY / OPERATIONS' : 'MUSCLE FACTORY / MEMBERS') + '</p><h1>' + ui.page + '</h1><p>' + (descriptions[ui.page] || '') + '</p></div>'
   if (ui.page === 'Home') {
     const today = V.filter((v) => v.gym_date === t),
       soon = R.filter((m) => m.validity === 'Expiring soon').sort((a, b) =>
@@ -94,7 +95,7 @@ export function render() {
     h = '<p>' + (admin ? '' : 'Welcome back · ') + date(t) + '</p><h1>' + esc(account.name) + '</h1>'
     if (admin)
       h +=
-        '<div class="actions">' +
+        '<div class="dashboard-intro"><div><p class="eyebrow">THE DAILY OVERVIEW</p><h2>A stronger community.<br>One day at a time.</h2><p>Members, visits and renewals — everything in view.</p></div><span class="intro-emblem" aria-hidden="true">MF</span></div><div class="actions">' +
         primary('Add member', 'create') +
         btn('Mark attendance', 'manual') +
         btn('Renew membership', 'nav', 'Members') +
@@ -252,13 +253,15 @@ export function render() {
         field('name', 'Gym name', gym.name) +
           field('contact', 'Contact email', gym.contact, 'email', true) +
           field('address', 'Address', gym.address, 'text', true) +
-          field('lat', 'Latitude', gym.latitude, 'number', true) +
+          '<div class="location-choice"><p>Choose the gym entrance on the map, then set the area where members can check in.</p>' + btn('Choose location on map', 'map') + '</div><details class="location-coordinates"><summary>Advanced: coordinates</summary>' + field('lat', 'Latitude', gym.latitude, 'number', true) +
           field('lon', 'Longitude', gym.longitude, 'number', true) +
-          btn('Use current location', 'locate') +
+          '</details>' +
           btn('Test saved location', 'test') +
-          field('radius', 'Radius (m)', gym.radius_m, 'number') +
-          field('accuracy', 'Maximum uncertainty (m)', gym.accuracy, 'number') +
-          field('reminders', 'Reminder days before expiry', gym.reminders),
+          field('radius', 'Allowed check-in distance (metres)', gym.radius_m, 'number') +
+          field('accuracy', 'Maximum GPS error (metres)', gym.accuracy, 'number') +
+          '<p class="field-help">GPS error is the uncertainty reported by the phone. Less accurate readings are rejected.</p>' +
+          field('reminders', 'Membership reminder schedule (days before end date)', gym.reminders) +
+          '<p class="field-help">Separate days with commas. Example: 7,3,1,0 sends reminders 7 days, 3 days and 1 day before membership ends, plus on the end date. This does not change membership duration.</p>',
       ),
     )
   if (ui.page === 'QR code')
@@ -293,6 +296,7 @@ export function render() {
       field('month', 'Month', ui.range.slice(6, 13) || t.slice(0, 7), 'month') +
       (admin ? btn('Manual check-in', 'manual') : '') +
       (ui.page === 'Reports' ? reportUI() : calendar())
+  $('article').dataset.page = ui.page
   $('article').innerHTML = h
   updateInbox()
   if (ui.page === 'Members') rows()

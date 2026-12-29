@@ -20,6 +20,7 @@ app.use(
         ...(!prod ? { 'upgrade-insecure-requests': null } : {}),
         'connect-src': ["'self'", 'https://*.googleapis.com'],
         'worker-src': ["'self'", 'blob:'],
+        'img-src': ["'self'", 'data:', 'https://tile.openstreetmap.org'],
       },
     },
   }),
