@@ -36,6 +36,13 @@ document.onchange = async (e) => {
     await load()
   }
 }
+document.onkeydown = (e) => {
+  if (e.key !== 'Escape') return
+  const nav = document.querySelector('.owner nav.open')
+  if (!nav) return
+  nav.classList.remove('open')
+  document.querySelector('[data-k="menu"]')?.focus()
+}
 window.addEventListener('focus', async () => {
   if (ui.page === 'Members' && !dlg.open && $('#member-search')) {
     try {
@@ -47,6 +54,11 @@ window.addEventListener('focus', async () => {
   }
 })
 document.onclick = async (e) => {
+  const openNav = document.querySelector('.owner nav.open')
+  if (openNav && !e.target.closest('.owner nav') && !e.target.closest('[data-k="menu"]')) {
+    openNav.classList.remove('open')
+    return
+  }
   const el = e.target.closest('[data-k]')
   if (!el) return
   const { k, id } = el.dataset,
@@ -89,7 +101,13 @@ document.onclick = async (e) => {
       if (!$('dialog form[data-dirty]') || confirm('Discard changes?')) dlg.close()
       return
     }
-    if (k === 'menu') return document.querySelector('.owner')?.classList.toggle('menu-open')
+    if (k === 'menu') {
+      const nav = document.querySelector('.owner nav')
+      const opening = nav?.classList.toggle('open')
+      el.setAttribute('aria-label', opening ? 'Close menu' : 'Open menu')
+      if (opening) nav.querySelector('button')?.focus()
+      return
+    }
     if (k === 'theme') {
       localStorage.theme = document.documentElement.classList.toggle('dark') ? 'dark' : 'light'
       return
