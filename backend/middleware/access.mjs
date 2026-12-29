@@ -1,5 +1,24 @@
 import { env, prod, lan, origin } from '../config.mjs'
 import { digest } from '../security.mjs'
+const buckets = new Map()
+export function bucketLimit({ capacity, refillPerSecond }) {
+  return (req, res, next) => {
+    const now = Date.now(), key = req.ip || req.socket.remoteAddress || 'unknown'
+    let b = buckets.get(key)
+    if (!b) b = { tokens: capacity, at: now }
+    b.tokens = Math.min(capacity, b.tokens + ((now - b.at) / 1000) * refillPerSecond)
+    b.at = now
+    if (buckets.size > 10000) buckets.delete(buckets.keys().next().value)
+    if (b.tokens < 1) {
+      const retry = Math.max(1, Math.ceil((1 - b.tokens) / refillPerSecond))
+      res.set('Retry-After', String(retry)).status(429).json({ error: 'Too many requests. Please try again shortly.' })
+      return
+    }
+    b.tokens -= 1
+    buckets.set(key, b)
+    next()
+  }
+}
 // The LAN listener is bound to the laptop's private address in the LAN compose override.
 // Never infer access from forwarded headers or a location supplied in the scan body.
 export const lanTest = !!lan && !prod && env.LAN_TEST_CHECKIN === 'true'

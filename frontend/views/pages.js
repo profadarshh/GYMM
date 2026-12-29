@@ -44,7 +44,7 @@ import {
   brand,
 } from '../views/components.js'
 import { visits, rows } from '../views/roster.js'
-import { bell, updateInbox, pushPanel, preview, inboxView } from '../views/notifications.js'
+import { bell, updateInbox, pushPanel, preview, inboxView, advertisementRail } from '../views/notifications.js'
 import { reportUI, makeReport } from '../views/reports.js'
 const routes = {
   Home: House,
@@ -140,7 +140,7 @@ export function render() {
         ) +
         card() +
         panel('Visits this month', V.filter((v) => v.gym_date.startsWith(t.slice(0, 7))).length)
-    h += '<div id="latest" aria-live="polite">' + preview() + '</div>'
+    h += advertisementRail() + '<div id="latest" aria-live="polite">' + preview() + '</div>'
     h += panel('Recent attendance', visits(V.slice(0, 6)))
   }
   if (ui.page === 'Members')
@@ -197,8 +197,9 @@ export function render() {
       btn(icon(Bell) + ' Notifications', 'nav', 'Notifications')
   if (ui.page === 'Notifications') {
     h +=
-      (admin ? primary('New announcement', 'announce') : '') +
+      (admin ? primary('New announcement', 'announce') + btn('New advertisement', 'ad') : '') +
       pushPanel() +
+      (!admin ? advertisementRail() : '') +
       '<section id="inbox" aria-live="polite">' +
       inboxView() +
       '</section>'
@@ -206,8 +207,12 @@ export function render() {
       h +=
         panel(
           'Announcements',
-          data.campaigns.map((c) => line(esc(c.title), c.sent ? 'Published' : stamp(c.due))).join('') ||
+          data.campaigns.map((c) => line(esc(c.title), (c.sent ? 'Published · ' : 'Draft · ') + btn('Edit', 'editAnnouncement', c.id) + btn('Delete', 'deleteAnnouncement', c.id))).join('') ||
             empty,
+        ) +
+        panel(
+          'Advertisements · max 3 active',
+          data.advertisements.map((a) => line(esc(a.title), (a.active ? 'Live ' : 'Archived ') + btn(a.active ? 'Archive' : 'Archived', 'archiveAd', a.id))).join('') || empty,
         ) +
         panel(
           'Delivery history',

@@ -19,7 +19,7 @@ export async function action(req, res) {
     if (['logout', 'password'].includes(op)) return updateAccount(context)
     if (['push', 'read'].includes(op)) return updatePreferences(context)
     check(admin || op === 'scan', 'Owner only', 403)
-    if (['announce', 'retry'].includes(op)) return manageDelivery(context)
+    if (['announce', 'retry', 'ad', 'archiveAd', 'editAnnouncement', 'deleteAnnouncement'].includes(op)) return manageDelivery(context)
     const [g] = await q('select *,current_date today from gym_settings')
     context.g = g
     if (['scan', 'manual', 'correct'].includes(op))

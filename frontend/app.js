@@ -1,6 +1,6 @@
 import { data, gym, account, ui, person, shift, applyState, setGym, signOut } from './models/session.js'
 import { api } from './models/api.js'
-import { $, root, dlg, role, toast } from './views/components.js'
+import { $, root, dlg, role, toast, esc, modal, btn } from './views/components.js'
 import { login } from './views/auth.js'
 import { rows } from './views/roster.js'
 import { updateInbox } from './views/notifications.js'
@@ -10,7 +10,7 @@ import { openForm } from './views/dialogs.js'
 import { download } from './controllers/reports.js'
 import { locationFix, scan } from './controllers/scanner.js'
 import { refreshInbox, load } from './controllers/navigation.js'
-let debounce, reg
+let debounce, reg, pendingAnnouncement
 document.oninput = (e) => {
   if (e.target.id === 'member-search') {
     ui.offset = 0
@@ -52,6 +52,22 @@ document.onclick = async (e) => {
   const { k, id } = el.dataset,
     m = data?.members.find((x) => x.id === id) || {}
   try {
+    if (k === 'sendAnnouncement') {
+      if (!pendingAnnouncement) return dlg.close()
+      el.disabled = true
+      await api('announce', pendingAnnouncement)
+      pendingAnnouncement = null
+      dlg.close()
+      await load()
+      return toast('Announcement queued')
+    }
+    if (k === 'deleteAnnouncement') {
+      if (!confirm('Delete this announcement from every member inbox?')) return
+      el.disabled = true
+      await api('deleteAnnouncement', { id })
+      await load()
+      return toast('Announcement deleted')
+    }
     if (k === 'reconnect') return boot()
     if (k === 'map') {
       const { openLocationMap } = await import('./controllers/location-map.js')
@@ -87,6 +103,9 @@ document.onclick = async (e) => {
         'manual',
         'correct',
         'announce',
+        'ad',
+        'archiveAd',
+        'editAnnouncement',
       ].includes(k)
     )
       return openForm(k, id, el, m)
@@ -157,8 +176,9 @@ document.onclick = async (e) => {
         { getMessaging, getToken } = await import('firebase/messaging')
       b.token = await getToken(getMessaging(initializeApp(data.firebase)), {
         vapidKey: data.vapid,
-        serviceWorkerRegistration: await reg,
+        serviceWorkerRegistration: await navigator.serviceWorker.ready,
       })
+      if (!b.token) throw Error('Could not register this device for notifications.')
     }
     el.disabled = true
     await api(k, b)
@@ -199,6 +219,15 @@ document.onsubmit = async (e) => {
       $('[name=report]').value = type
       $('[name=target]').value = target
       makeReport()
+      return
+    }
+    if (op === 'announce') {
+      pendingAnnouncement = b
+      const audience = person(b.id).name || 'All active members'
+      modal(
+        'Review announcement',
+        '<div class="announcement-preview"><span class="eyebrow">MUSCLE FACTORY · ' + esc(audience) + '</span><h2>' + esc(b.title) + '</h2><p>' + esc(b.body) + '</p><small>' + (b.due ? 'Scheduled for ' + esc(b.due) : 'Send now') + '</small></div><div class="actions preview-actions">' + btn('Cancel', 'close') + btn('Send announcement', 'sendAnnouncement', '', 'primary') + '</div>',
+      )
       return
     }
     if (

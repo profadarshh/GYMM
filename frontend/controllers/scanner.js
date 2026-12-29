@@ -29,6 +29,14 @@ export function locationFix() {
 }
 export async function scan(load) {
   if (!eligible()) return toast('A current membership is required to check in.')
+  let pos = {}
+  if (!data.localScan) {
+    try {
+      pos = await locationFix()
+    } catch (e) {
+      return toast(e.message || 'Allow location access to scan at the gym.')
+    }
+  }
   modal(
     'Scan to check in',
     '<video muted playsinline></video><p>' +
@@ -58,7 +66,6 @@ export async function scan(load) {
         stop()
         video.hidden = true
         $('dialog p').textContent = data.localScan ? 'Checking QR…' : 'Checking location…'
-        const pos = data.localScan ? {} : await locationFix()
         if (!dlg.open || !video.isConnected) return
         await api('scan', { ...pos, payload: code.data })
         dlg.close()

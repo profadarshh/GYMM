@@ -118,6 +118,33 @@ export function openForm(k, id, el, m) {
       ),
     )
   if (k === 'announce' && id && m.status !== 'active') throw Error('Activate this account before messaging.')
+  if (k === 'ad')
+    return modal(
+      'New advertisement',
+      form(
+        k,
+        field('title', 'Headline') +
+          field('body', 'Message') +
+          select('target', 'Audience', [['', 'All active members'], ...data.members.filter((a) => a.status === 'active').map((a) => [a.id, a.name + ' · ' + a.code])]) +
+          field('batch_size', 'Delivery chunk size', 50, 'number') +
+          field('ends_at', 'End date', '', 'datetime-local', true),
+        'Publish advertisement',
+      ),
+    )
+  if (k === 'editAnnouncement') {
+    const campaign = data.campaigns.find((x) => x.id === id) || {}
+    return modal(
+      'Edit announcement',
+      form(
+        k,
+        field('title', 'Subject', campaign.title) +
+          field('body', 'Message', campaign.body) +
+          field('due', 'Schedule (IST)', campaign.due ? campaign.due.slice(0, 16) : '', 'datetime-local', true),
+        'Save changes',
+        id,
+      ),
+    )
+  }
   if (k === 'announce')
     return modal(
       'Announcement',

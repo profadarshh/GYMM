@@ -15,15 +15,17 @@ export async function job(q, id, title, body, channel = 'email', key = randomUUI
     { id, title, body, ...extra, ...(channel === 'email' ? { transport } : {}) },
   )
 }
-export async function notify(q, id, title, body, email = true) {
+export async function notify(q, id, title, body, email = true, campaignId = null) {
   await q(
-    'insert into notifications(id,recipient_id,title,body) values(gen_random_uuid(),$1,$2,$3)',
+    'insert into notifications(id,recipient_id,title,body,campaign_id) values(gen_random_uuid(),$1,$2,$3,$4)',
     id,
     title,
     body,
+    campaignId,
   )
-  await job(q, id, title, body, 'push')
-  if (email) await job(q, id, title, body)
+  const extra = campaignId ? { campaign_id: campaignId } : {}
+  await job(q, id, title, body, 'push', randomUUID(), extra)
+  if (email) await job(q, id, title, body, 'email', randomUUID(), extra)
 }
 export async function updatePreferences({ op, id, q, a, b, sid }) {
   if (op === 'read') {
@@ -51,6 +53,58 @@ export async function updatePreferences({ op, id, q, a, b, sid }) {
   }
 }
 export async function manageDelivery({ op, id, q, b, log }) {
+  if (op === 'ad') {
+    check(b.title?.trim() && b.title.trim().length <= 120 && b.body?.trim() && b.body.trim().length <= 1000)
+    const [active] = await q("select count(*)::int count from advertisements where active and (ends_at is null or ends_at>now())")
+    check(id || active.count < 3, 'You can have at most 3 active advertisements. Archive one before creating another.', 409)
+    if (b.target)
+      check((await q("select id from accounts where id=$1 and role='member' and status='active'", b.target)).length, 'Select an active member')
+    const [ad] = await q(
+      'insert into advertisements(id,target,title,body,batch_size,starts_at,ends_at) values(coalesce($1,gen_random_uuid()),$2,$3,$4,$5,coalesce($6,now()),$7) on conflict(id) do update set target=$2,title=$3,body=$4,batch_size=$5,starts_at=coalesce($6,advertisements.starts_at),ends_at=$7,active=true returning *',
+      id,
+      b.target || null,
+      b.title.trim(),
+      b.body.trim(),
+      Math.min(500, Math.max(1, Number.parseInt(b.batch_size || 50, 10))),
+      b.starts_at || null,
+      b.ends_at || null,
+    )
+    await log(ad.id, null, ad)
+    return
+  }
+  if (op === 'archiveAd') {
+    await q('update advertisements set active=false where id=$1', id)
+    await log(id)
+    return
+  }
+  if (op === 'editAnnouncement') {
+    check(id && b.title?.trim() && b.body?.trim() && b.title.trim().length <= 120 && b.body.trim().length <= 2000)
+    const [campaign] = await q(
+      'update campaigns set title=$2,body=$3,due=coalesce($4,due) where id=$1 returning *',
+      id,
+      b.title.trim(),
+      b.body.trim(),
+      b.due || null,
+    )
+    check(campaign, 'Announcement not found', 404)
+    await q('update notifications set title=$2,body=$3 where campaign_id=$1', id, campaign.title, campaign.body)
+    await q("update delivery_jobs set payload=jsonb_set(jsonb_set(payload,'{title}',to_jsonb($2::text)),'{body}',to_jsonb($3::text)) where payload->>'campaign_id'=$1 and status in ('pending','Failed')", id, campaign.title, campaign.body)
+    await log(id, null, campaign)
+    return
+  }
+  if (op === 'deleteAnnouncement') {
+    check(id, 'Announcement not found', 404)
+    const [campaign] = await q('select * from campaigns where id=$1', id)
+    check(campaign, 'Announcement not found', 404)
+    await q("delete from delivery_jobs where payload->>'campaign_id'=$1", id)
+    if (campaign.target)
+      await q('delete from notifications where campaign_id=$1 or (campaign_id is null and recipient_id=$2 and title=$3 and body=$4 and created_at>= $5)', id, campaign.target, campaign.title, campaign.body, campaign.created_at)
+    else
+      await q('delete from notifications where campaign_id=$1 or (campaign_id is null and title=$2 and body=$3 and created_at>= $4)', id, campaign.title, campaign.body, campaign.created_at)
+    await q('delete from campaigns where id=$1', id)
+    await log(id)
+    return
+  }
   if (op === 'announce') {
     if (id)
       check(

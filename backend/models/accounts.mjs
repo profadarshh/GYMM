@@ -55,6 +55,7 @@ export async function auth(q, sid, lock = '') {
   return a
 }
 export async function authenticate(q, { email, password, role, remember, token, temp }, op, sid) {
+  const normalizedEmail = String(email || '').trim().toLowerCase()
   if (op === 'setup') {
     const [a] = await q(
       "select a.*,t.purpose from accounts a join account_tokens t on account_id=a.id where token_hash=$1 and expires_at>now() and used_at is null and status in ('active','pending') for update",
@@ -67,11 +68,18 @@ export async function authenticate(q, { email, password, role, remember, token, 
     await notify(q, a.id, 'Welcome', 'Your password was updated. Sign in to continue.')
     return { role: a.role }
   }
-  const [a] = await q('select * from accounts where email=lower($1) for update', String(email).trim())
   if (op === 'forgot') {
+    check(normalizedEmail.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail), 'Enter a valid email address')
+    const [throttle] = await q(
+      "insert into auth_throttle(throttle_key,window_started,attempts) values($1,now(),1) on conflict(throttle_key) do update set attempts=case when auth_throttle.window_started<=now()-interval '24 hours' then 1 else auth_throttle.attempts+1 end, window_started=case when auth_throttle.window_started<=now()-interval '24 hours' then now() else auth_throttle.window_started end returning attempts",
+      'forgot:' + normalizedEmail,
+    )
+    check(throttle.attempts <= 2, 'Too many reset requests. Try again after 24 hours.', 429)
+    const [a] = await q('select * from accounts where email=$1 for update', normalizedEmail)
     if (a?.status === 'active') await invite(q, a)
     return {}
   }
+  const [a] = await q('select * from accounts where email=$1 for update', normalizedEmail)
   check(
     op === 'login' &&
       a &&

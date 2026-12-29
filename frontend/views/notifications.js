@@ -18,12 +18,19 @@ function pushPanel() {
         : enabled
           ? 'You’ll receive gym announcements and membership reminders on this device while signed in.'
           : 'Get gym announcements and membership reminders, even when you’re away from the app.'
+  if (enabled)
+    return '<div class="notification-status"><span class="notification-symbol" aria-hidden="true">' + icon(BellRing) + '</span><div><span class="eyebrow">DEVICE NOTIFICATIONS</span><strong>You’re in the loop</strong><small>Alerts are enabled on this device.</small></div>' + btn('Turn off', 'push') + '</div>'
   return (
     '<div class="notification-permission"><span class="notification-symbol" aria-hidden="true">' + icon(enabled ? BellRing : Bell) + '</span><div class="permission-copy"><span class="eyebrow">DEVICE NOTIFICATIONS</span><h2>' + (enabled ? 'You’re in the loop' : denied ? 'Allow notifications in your browser' : 'Never miss a gym update') + '</h2><p>' + status + '</p>' + (enabled ? '<span class="permission-status">● Notifications allowed</span>' : '') + '</div><div class="permission-action">' +
       (data.firebase && supported && !denied ? btn(enabled ? 'Turn off notifications' : 'Allow notifications', 'push', '', enabled ? '' : 'primary') : '') +
     '</div>' +
     '</div>'
   )
+}
+function advertisementRail() {
+  return data.ads?.length
+    ? '<section class="ad-rail" aria-label="Gym announcements"><span class="eyebrow">FROM MUSCLE FACTORY</span>' + data.ads.map((a) => '<article class="ad-card"><span class="ad-mark">MF</span><div><h3>' + esc(a.title) + '</h3><p>' + esc(a.body) + '</p></div></article>').join('') + '</section>'
+    : ''
 }
 function inboxView() {
   const unread = data.notes.filter((n) => !n.read_at),
@@ -78,4 +85,4 @@ function updateInbox() {
   if ($('#inbox')) $('#inbox').innerHTML = inboxView()
   if ($('#latest')) $('#latest').innerHTML = preview()
 }
-export { bell, updateInbox, pushPanel, preview, inboxView }
+export { bell, updateInbox, pushPanel, preview, inboxView, advertisementRail }

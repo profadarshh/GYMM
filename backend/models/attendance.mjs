@@ -32,6 +32,7 @@ export async function attendance({ q, a, b, op, id, admin, g, log, onLan, lanTes
     )
     check(m, 'An active account and current membership are required')
     if (!admin) {
+      check(typeof b.payload === 'string' && b.payload.length >= 16 && b.payload.length <= 256, 'Invalid QR')
       check(
         (await q('select id from qr_codes where payload=$1 and revoked_at is null for share', b.payload))
           .length,

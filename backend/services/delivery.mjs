@@ -28,7 +28,7 @@ async function deliver(j) {
       try {
         await messaging.send({
           token,
-          data: { title: a.gym, body: 'Open your account to view a new notification.' },
+          data: { title, body, url: '/?portal=member&inbox=1' },
         })
       } catch (e) {
         if (e.code?.includes('registration-token')) await query('delete from devices where token=$1', token)
@@ -95,6 +95,19 @@ export async function tick() {
   busy = true
   try {
     await tx(async (q) => {
+      for (const ad of await q(
+        'select * from advertisements where active and starts_at<=now() and (ends_at is null or ends_at>now()) order by created_at for update skip locked',
+      )) {
+        for (const a of await q(
+          'select r.id from roster r left join advertisement_deliveries d on d.advertisement_id=$1 and d.recipient_id=r.id where r.status=\'active\' and ($2::uuid is null or r.id=$2) and d.recipient_id is null order by r.created_at limit $3',
+          ad.id,
+          ad.target,
+          ad.batch_size,
+        )) {
+          await notify(q, a.id, ad.title, ad.body, false)
+          await q('insert into advertisement_deliveries(advertisement_id,recipient_id) values($1,$2) on conflict do nothing', ad.id, a.id)
+        }
+      }
       for (const c of await q(
         'select * from campaigns where due<=now() and sent is null for update skip locked',
       )) {
@@ -102,7 +115,7 @@ export async function tick() {
           "select id from roster where status='active' and ($1::uuid is null or id=$1)",
           c.target,
         ))
-          await notify(q, a.id, c.title, c.body, false)
+          await notify(q, a.id, c.title, c.body, false, c.id)
         await q('update campaigns set sent=now() where id=$1', c.id)
       }
       for (const a of await q(

@@ -11,6 +11,7 @@ import { checkHost, errors } from './middleware/access.mjs'
 import api from './routes.mjs'
 await migrate()
 const app = express()
+app.disable('x-powered-by')
 app.use(checkHost)
 app.use(
   helmet({
@@ -24,7 +25,7 @@ app.use(
       },
     },
   }),
-  express.json({ limit: '24kb' }),
+  express.json({ limit: '24kb', strict: true }),
 )
 // Keep platform readiness probes independent of per-client API limits.
 app.get('/healthz', async (_req, res) => {
@@ -47,6 +48,11 @@ app.get('/manifest.webmanifest', async (req, res) => {
         short_name: name,
         start_url: '/?portal=member',
         display: 'standalone',
+        id: '/?portal=member',
+        scope: '/',
+        orientation: 'portrait-primary',
+        prefer_related_applications: false,
+        categories: ['fitness', 'lifestyle'],
         theme_color: '#086347',
         background_color: '#f3f6f4',
         icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }],

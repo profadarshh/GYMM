@@ -40,6 +40,10 @@ export async function dashboard(a, sid, { from, to }) {
       id,
     ),
     notes: await inbox(a.id),
+    ads: await query(
+      'select id,title,body from advertisements where active and starts_at<=now() and (ends_at is null or ends_at>now()) and ($1::uuid is null or target is null or target=$1) order by created_at desc limit 3',
+      id,
+    ),
     deviceEnabled: !!firebase && !!(await query('select 1 from devices where sid=$1', sid)).length,
     ...(admin
       ? {
@@ -48,6 +52,7 @@ export async function dashboard(a, sid, { from, to }) {
             'select e.*,a.name actor from audit_events e left join accounts a on a.id=actor_id order by e.id desc',
           ),
           campaigns: await query('select * from campaigns order by due desc'),
+          advertisements: await query('select * from advertisements order by created_at desc'),
           jobs: await query(
             "select id,channel,status,payload->>'title' title,payload->>'id' target,next_attempt_at from delivery_jobs order by next_attempt_at desc limit 100",
           ),
