@@ -8,6 +8,7 @@ data/
 .playwright-cli/
 artifacts*.png
 dist/
+.next/
 .gym-lan/
 secrets/
 *firebase-adminsdk*.json

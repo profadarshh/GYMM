@@ -7,25 +7,30 @@
     "lan": "node scripts/lan.mjs",
     "phone": "node scripts/phone.mjs",
     "local": "docker compose -f docker-compose.yml up -d app",
-    "build": "node frontend/build.mjs",
-    "dev": "node frontend/build.mjs && node backend/server.mjs",
+    "build": "next build",
+    "dev": "node backend/server.mjs",
     "test": "node --test tests/*.test.mjs",
     "start": "node backend/server.mjs",
     "test:api": "node --test tests/api.test.mjs"
   },
   "dependencies": {
-    "esbuild": "^0.28.2",
     "express": "^5.3.0",
     "firebase": "^13.5.1",
     "firebase-admin": "^14.7.0",
     "helmet": "^9.0.0",
-    "jsqr": "^1.4.0",
-    "leaflet": "^1.9.4",
-    "lucide": "^1.96.0",
+    "next": "^16.5.3",
     "nodemailer": "^11.4.1",
     "pdfkit": "^0.21.0",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "write-excel-file": "^4.1.23"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.1.2"
   }
 }

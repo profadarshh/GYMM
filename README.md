@@ -6,9 +6,9 @@ Use [the Render Blueprint checklist](DEPLOYMENT.md#render-blueprint-checklist) b
 
 ## Source layout
 
-- `frontend/models` holds browser state and the same-origin API client. `frontend/views` renders screens, forms, reports and notifications. `frontend/controllers` manages navigation, scanner access and downloads. The browser entry point is `frontend/app.js`.
+- `app` is the Next.js App Router frontend. `app/components` contains the authenticated owner/member shells and screen components, while `app/lib/api.ts` is the typed same-origin API client.
 - `backend/routes.mjs` maps HTTP endpoints to controllers. The controllers handle requests and transactions. Models own database queries and application rules. Middleware validates access. Services process delivery jobs.
-- `migrations` contains the shared PostgreSQL schema. Run all npm and Docker commands from the repository root. `npm run build` produces only the static client in `frontend/dist`.
+- `migrations` contains the shared PostgreSQL schema. Run all npm and Docker commands from the repository root. `npm run build` creates the Next.js production build.
 - Local Docker serves both halves on one origin. See [deployment instructions](DEPLOYMENT.md) for the Vercel, Render and Supabase split.
 
 Single-gym attendance and membership management for Shivam Mishra. The local stack uses Node 24, PostgreSQL 17 and configurable transactional email. Gym dates use Asia/Kolkata and prices use INR.
