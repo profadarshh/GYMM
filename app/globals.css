@@ -12,9 +12,13 @@ body { min-height: 100dvh; }
 .signin .authPic .brand .mark { color: #fff; }
 .auth-error { min-height: 22px; color: var(--error); font-size: .9rem; }
 .authForm .tip { display: flex; gap: 7px; align-items: center; margin-top: 16px; font-size: .84rem; }
-.authForm .between, .pagehead, .ph, .owner main > header, .mobile, .member .content .hero, .notice, .pair, .fast, .ironMetric { flex-wrap: wrap; }
-.pagehead > :first-child, .ph > :first-child, .owner main > header > .brand, .mobile > .brand, .member .content .hero > div, .notice .grow { min-width: 0; flex: 1 1 220px; }
+.authForm .between, .pagehead, .ph, .member .content .hero, .notice, .pair, .fast, .ironMetric { flex-wrap: wrap; }
+.pagehead > :first-child, .ph > :first-child, .member .content .hero > div, .notice .grow { min-width: 0; flex: 1 1 220px; }
+.owner main > header, .mobile { flex-wrap: nowrap; }
+.owner main > header > .brand, .mobile > .brand { min-width: 0; flex: 1 1 auto; max-width: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.owner main > header .brand > span:last-child, .mobile .brand > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pagehead .tools, .ph .tools, .owner main > header .tools, .mobile .tools { display: flex; flex-wrap: wrap; align-items: center; max-width: 100%; }
+.owner main > header .tools, .mobile .tools { flex: 0 0 auto; flex-wrap: nowrap; }
 .authForm .roles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 22px; }
 .authForm .roles button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border: 1px solid var(--stroke); border-radius: 12px; background: var(--surface); }
 .authForm .roles button.chosen { color: var(--accent); border-color: var(--accent); background: var(--tint); box-shadow: 0 0 0 2px color-mix(in srgb,var(--accent) 15%,transparent); }
