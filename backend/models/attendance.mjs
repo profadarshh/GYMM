@@ -44,16 +44,25 @@ export async function attendance({ q, a, b, op, id, admin, g, log, onLan, lanTes
       }
     }
     const reason = admin ? b.reason : onLan ? 'Local HTTPS test check-in (GPS skipped)' : null
-    const [v] = await q(
-      'insert into attendance values(gen_random_uuid(),$1,current_date,now(),$2,$3,$4) returning *',
-      m.id,
-      admin ? 'manual' : 'qr',
-      a.id,
-      reason,
-    )
+    const [existing] = await q("select checked_in_at,to_char(checked_in_at at time zone 'Asia/Kolkata','HH24:MI') check_time from attendance where member_id=$1 and gym_date=current_date for update", m.id)
+    check(!existing, 'Your attendance has already been marked today at ' + existing?.check_time + '.', 409, 'ATTENDANCE_ALREADY_MARKED', { checked_in_at: existing?.checked_in_at, check_time: existing?.check_time })
+    let v
+    try {
+      ;[v] = await q(
+        'insert into attendance values(gen_random_uuid(),$1,current_date,now(),$2,$3,$4) returning *',
+        m.id,
+        admin ? 'manual' : 'qr',
+        a.id,
+        reason,
+      )
+    } catch (error) {
+      if (error.code !== '23505') throw error
+      const [duplicate] = await q("select checked_in_at,to_char(checked_in_at at time zone 'Asia/Kolkata','HH24:MI') check_time from attendance where member_id=$1 and gym_date=current_date", m.id)
+      check(false, 'Your attendance has already been marked today at ' + duplicate?.check_time + '.', 409, 'ATTENDANCE_ALREADY_MARKED', { checked_in_at: duplicate?.checked_in_at, check_time: duplicate?.check_time })
+    }
     await log(m.id, null, v)
     await notify(q, m.id, 'Checked in', g.name + ' · Attendance recorded', false)
-    return
+    return { status: 'recorded', attendance: v, member: { id: m.id, code: m.code, name: m.name, avatar: m.avatar, status: m.status } }
   }
   if (op === 'correct') {
     const [v] = await q('select * from attendance where id=$1 for update', id)

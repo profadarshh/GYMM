@@ -1,15 +1,20 @@
 import { tx } from '../database.mjs'
 import { prod, origin, turnstileSecret } from '../config.mjs'
 import { authenticate } from '../models/accounts.mjs'
+import { check } from '../security.mjs'
 export async function signIn(req, res) {
   if (req.params.op === 'forgot') {
     const token = String(req.body?.turnstileToken || '')
     check(turnstileSecret && token, 'Complete the CAPTCHA first.', 400)
-    const verify = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ secret: turnstileSecret, response: token, remoteip: req.ip }),
-    })
+    let verify
+    try {
+      verify = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ secret: turnstileSecret, response: token, remoteip: req.ip }),
+        signal: AbortSignal.timeout(10000),
+      })
+    } catch { check(false, 'The security verification service is temporarily unavailable. Please try again shortly.', 503, 'CAPTCHA_UNAVAILABLE') }
     const result = await verify.json().catch(() => ({}))
     check(result.success === true, 'CAPTCHA verification failed. Please try again.', 400)
   }

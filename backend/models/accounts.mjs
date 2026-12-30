@@ -3,7 +3,7 @@ import { linkOrigin, lan } from '../config.mjs'
 import { hashPassword, verifyPassword, check, secret, digest } from '../security.mjs'
 import { audit } from './audit.mjs'
 import { job, notify } from './notifications.mjs'
-import { storeImage } from '../services/r2.mjs'
+import { storeImage, removeImage } from '../services/r2.mjs'
 export async function invite(q, a) {
   const pending = a.status === 'pending',
     purpose = pending ? 'activation' : 'reset',
@@ -52,7 +52,11 @@ export async function auth(q, sid, lock = '') {
       lock,
     sid,
   )
-  check(a, 'Sign in again', 401)
+  if (!a) {
+    const [revoked] = await q('select reason from session_revocations where token_hash=$1', sid)
+    check(!revoked, 'Your account was signed in on another device. For security reasons, this session has been ended. Please sign in again if you wish to continue.', 401, 'SESSION_REVOKED')
+  }
+  check(a, 'Your session has expired. Please sign in again.', 401, 'SESSION_EXPIRED')
   return a
 }
 export async function authenticate(q, { email, password, role, remember, token, temp }, op, sid) {
@@ -75,7 +79,7 @@ export async function authenticate(q, { email, password, role, remember, token, 
       "insert into auth_throttle(throttle_key,window_started,attempts) values($1,now(),1) on conflict(throttle_key) do update set attempts=case when auth_throttle.window_started<=now()-interval '24 hours' then 1 else auth_throttle.attempts+1 end, window_started=case when auth_throttle.window_started<=now()-interval '24 hours' then now() else auth_throttle.window_started end returning attempts",
       'forgot:' + normalizedEmail,
     )
-    check(throttle.attempts <= 2, 'Too many reset requests. Try again after 24 hours.', 429)
+    check(throttle.attempts <= 2, 'The daily password reset request limit has been reached. Please try again after the limit resets.', 429, 'RESET_RATE_LIMIT')
     const [a] = await q('select * from accounts where email=$1 for update', normalizedEmail)
     if (a?.status === 'active') await invite(q, a)
     return {}
@@ -88,8 +92,9 @@ export async function authenticate(q, { email, password, role, remember, token, 
       ['pending', 'active'].includes(a.status) &&
       typeof password === 'string' &&
       verifyPassword(password, a.password_hash),
-    'Invalid credentials or restricted account',
+    'The email address or password is incorrect.',
     401,
+    'INVALID_CREDENTIALS',
   )
   if (a.status === 'pending') {
     await q('delete from sessions where token_hash=$1', sid)
@@ -108,7 +113,9 @@ export async function authenticate(q, { email, password, role, remember, token, 
     return { activation: t }
   }
   const key = secret()
-  await q('delete from sessions where token_hash=$1 or expires_at<now()', sid)
+  await q('delete from session_revocations where created_at<now()-interval \'30 days\'')
+  await q('insert into session_revocations(token_hash,account_id,reason) select token_hash,account_id,\'signed_in_elsewhere\' from sessions where account_id=$1 on conflict do nothing', a.id)
+  await q('delete from sessions where account_id=$1 or token_hash=$2 or expires_at<now()', a.id, sid)
   await q(
     'insert into sessions values($1,$2,now()+$3::interval)',
     digest(key),
@@ -125,6 +132,7 @@ export async function updateAccount({ q, op, a, b, sid, log }) {
     if (b.avatar !== undefined) check(typeof b.avatar === 'string' && /^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(b.avatar) && b.avatar.length <= 140000, 'Profile image is invalid or too large')
     const avatar = b.avatar === undefined ? undefined : await storeImage(b.avatar)
     await q(avatar === undefined ? 'update accounts set name=$1,phone=$2 where id=$3' : 'update accounts set name=$1,phone=$2,avatar=$3 where id=$4', ...(avatar === undefined ? [b.name.trim(),b.phone,a.id] : [b.name.trim(),b.phone,avatar,a.id]))
+    if (avatar !== undefined && a.avatar && a.avatar !== avatar) await removeImage(a.avatar).catch(() => {})
     await log(a.id)
     return
   }

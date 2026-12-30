@@ -39,10 +39,12 @@ export function errors(e, req, res, next) {
   res
     .status(e.codeHTTP || (e.code === '23505' ? 409 : 400))
     .json({
+      code: e.errorCode || (e.code === '23505' ? 'CONFLICT' : 'REQUEST_FAILED'),
       error: e.codeHTTP
         ? e.message
         : e.code === '23505'
           ? 'Already recorded. Check for a duplicate.'
           : 'Unable to complete request. Check the details.',
+      ...(e.details ? { details: e.details } : {}),
     })
 }

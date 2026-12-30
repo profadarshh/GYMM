@@ -24,7 +24,7 @@ export async function notify(q, id, title, body, email = true, campaignId = null
     campaignId,
     targetPath,
   )
-  const extra = campaignId ? { campaign_id: campaignId } : {}
+  const extra = { ...(campaignId ? { campaign_id: campaignId } : {}), ...(targetPath ? { target_path: targetPath } : {}) }
   await job(q, id, title, body, 'push', randomUUID(), extra)
   if (email) await job(q, id, title, body, 'email', randomUUID(), extra)
 }

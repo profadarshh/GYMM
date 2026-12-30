@@ -10,7 +10,7 @@ const esc = (s) =>
 let messaging,
   busy = false
 async function deliver(j) {
-  const { id, title, body, link, to } = j.payload
+  const { id, title, body, link, to, target_path } = j.payload
   const [a] = await query(
     'select a.*,g.name gym,g.contact from accounts a cross join gym_settings g where a.id=$1',
     id,
@@ -28,7 +28,7 @@ async function deliver(j) {
       try {
         await messaging.send({
           token,
-          data: { title, body, url: '/?portal=member&inbox=1' },
+          data: { title, body, url: target_path?.startsWith('member:') && a.role === 'admin' ? '/owner/members/' + target_path.slice(7) : '/member/notifications' },
         })
       } catch (e) {
         if (e.code?.includes('registration-token')) await query('delete from devices where token=$1', token)

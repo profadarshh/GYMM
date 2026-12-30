@@ -18,11 +18,14 @@ save = function () {
   try { localStorage.setItem('algions-preferences', JSON.stringify({dark:db.dark,accent:db.accent,still:db.still,alerts:db.alerts})) } catch {}
 }
 async function request(path, body) {
-  const response = await fetch('/api/'+path, {method:body===undefined?'GET':'POST',credentials:'same-origin',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(12000)})
+  let response
+  try { response = await fetch('/api/'+path, {method:body===undefined?'GET':'POST',credentials:'same-origin',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(12000)}) }
+  catch { const error=new Error('The server is temporarily unavailable. Please try again shortly.');error.code='SERVER_UNAVAILABLE';throw error }
   const data = await response.json().catch(()=>({}))
   if (!response.ok) {
-    if (response.status===401 && !path.startsWith('auth/')) { db.role='guest'; page='login'; render(); history.replaceState({},'', '/login') }
-    throw new Error(data.error || `Request failed (${response.status}). Please try again.`)
+    const error=new Error(data.error || `Request failed (${response.status}). Please try again.`);error.code=data.code;error.details=data.details
+    if (response.status===401 && !path.startsWith('auth/')) { db.role='guest'; page='login'; render(); history.replaceState({},'', '/login');notify(data.code==='SESSION_REVOKED'?data.error:'Your session has expired. Please sign in again.') }
+    throw error
   }
   return data
 }
@@ -97,7 +100,7 @@ settings = function() {
 memberHome = function() { return originalMemberHome()+(live.ads||[]).map(a=>panel(esc(a.title),'<p>'+esc(a.body)+'</p>','','gapTop')).join('') }
 directory = function() { const history=(db.memberHistory||[]).map(h=>{const m=h.snapshot?.member||{};return row('deletedMember:'+h.id,'Archive',m.name||'Deleted member',m.email||'',tag('Deleted'))}).join('');return originalDirectory()+(history?panel('Deleted member history',history,'','gapTop'):'') }
 const originalAvatar=avatar
-avatar = function(m) { if(m?.avatar)return `<span aria-hidden="true" class="avatar avatarPhoto" style="background-image:url('${m.avatar}')"></span>`; return originalAvatar(m||{id:0,name:'Member',pic:-1}) }
+avatar = function(m) { if(m?.avatar){const src=String(m.avatar).startsWith('r2:')?'/api/avatar/'+(m.backendId||m.id):m.avatar, initials=esc((m.name||'Member').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase());return `<span aria-hidden="true" class="avatar avatarPhoto"><span class="avatarFallback">${initials}</span><img src="${esc(src)}" alt="" loading="lazy" onerror="this.remove()"></span>`} return originalAvatar(m||{id:0,name:'Member',pic:-1}) }
 const originalBadge=badge
 // Account restrictions remain enforced by the API; display the actual status.
 function accountBadge(m) { return m.status==='active'?originalBadge(m):tag(m.status==='pending'?'Pending':m.status,'warn') }
@@ -128,9 +131,10 @@ async function download(path,name) {
   const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
 }
 scanner = function() {return title('Scan to check in')+'<section class="card compact qrpanel"><div class="scanner">'+icon('ScanLine',92)+'</div><h2>'+esc(db.gym)+'</h2><p>Scan the gym QR code. An active membership and verified location are required.</p><div class="stack">'+btn('camera','Use camera','Camera')+form('scan-code',field('QR code value','payload','','text','required minlength="16" maxlength="256"'),'Verify code and location')+'</div></section>'}
+function attendanceConfirmation(result, already=false) { const m=result?.member||me(), v=result?.attendance||{}, at=result?.details?.checked_in_at||v.checked_in_at, time=result?.details?.check_time||localStamp(at).slice(11), date=(v.gym_date||localStamp(at).slice(0,10)); sheet(already?'Attendance already marked':'Attendance verified','<div class="attendanceVerified '+(already?'already':'')+'"><div class="verifyPhoto">'+avatar({...m,backendId:m.backendId||m.id})+'</div>'+(already?'<div class="infoMark">i</div>':'<div class="successMark">✓</div>')+'<h2>'+esc(m.name||'Member')+'</h2><p><strong>'+esc(already?'Your attendance has already been marked today.':'Attendance marked successfully.')+'</strong></p>'+kv('Member ID',m.code||'Not assigned')+kv('Date',date)+kv('Check-in time',time)+(m.validity?kv('Membership',m.validity):'')+'<button class="btn lime wide gapTop" data-a="go:home">Back to dashboard</button></div>') }
 async function checkIn(payload) {
-  const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}))
-  await mutate('scan',{payload,lat:position.coords.latitude,lon:position.coords.longitude,accuracy:position.coords.accuracy,time:Date.now()},'Check-in confirmed');go('home')
+  try { const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));const result=await request('scan',{payload,lat:position.coords.latitude,lon:position.coords.longitude,accuracy:position.coords.accuracy,time:Date.now()});await refresh();attendanceConfirmation(result,false) }
+  catch(error) { if(error.code==='ATTENDANCE_ALREADY_MARKED'){attendanceConfirmation({member:me(),details:error.details},true);return} throw error }
 }
 startCam = async function() {
   if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera requires HTTPS and permission.')
@@ -213,7 +217,7 @@ submit = async function(f) {
     if(a==='password'){await request('password',{current:d.current,password:d.password});db.role='guest';go('login');notify('Password updated. Sign in again.');return}
     if(a==='scan-code'){await checkIn(d.payload.trim());return}
     throw Error('This form is unavailable.')
-  } catch(cause){if(error?.isConnected)error.textContent=cause.message||'Unable to save.';else notify(cause.message||'Unable to save.')} finally {requestBusy=false;if(button?.isConnected)button.disabled=false}
+  } catch(cause){if(a==='forgot'&&turnstileWidget&&window.turnstile){window.turnstile.reset(turnstileWidget);turnstileToken=''}if(error?.isConnected)error.textContent=cause.message||'Unable to save.';else notify(cause.message||'Unable to save.')} finally {requestBusy=false;if(button?.isConnected)button.disabled=false}
 }
 // Remove residual demo text/IDs without changing the reference layout or assets.
 const baseRender=render

@@ -24,6 +24,6 @@ export function publicMember(member) {
 }
 export const digest = (s) => createHash('sha256').update(s).digest('hex'),
   secret = () => randomBytes(32).toString('hex')
-export function check(ok, message = 'Invalid information', status = 400) {
-  if (!ok) throw Object.assign(Error(message), { codeHTTP: status })
+export function check(ok, message = 'Invalid information', status = 400, code = 'VALIDATION_ERROR', details) {
+  if (!ok) throw Object.assign(Error(message), { codeHTTP: status, errorCode: code, details })
 }
