@@ -5,7 +5,11 @@ import {readFileSync} from 'node:fs'
 dns.setDefaultResultOrder('ipv4first')
 pg.types.setTypeParser(1082, (x) => x)
 const connection = new URL(env.DATABASE_URL)
-const caFile = env.DATABASE_CA_FILE || new URL('../certs/supabase-ca.crt', import.meta.url)
+// Keep the CA configurable for providers that require a custom root (for
+// example, an older Supabase setup). Neon uses a publicly trusted certificate
+// chain, so forcing the Supabase CA breaks the connection before healthz can
+// answer.
+const caFile = env.DATABASE_CA_FILE
 if (prod) {
   // The URL must not override certificate verification or the application schema.
   connection.search = ''
@@ -15,10 +19,12 @@ export const pool = new pg.Pool({
   connectionString: connection.href,
   max: prod ? 5 : 10,
   connectionTimeoutMillis: 12000,
-  ssl: prod ? {
-    rejectUnauthorized: true,
-    ca: readFileSync(caFile, 'utf8'),
-  } : undefined,
+  ssl: prod
+    ? {
+        rejectUnauthorized: true,
+        ...(caFile ? { ca: readFileSync(caFile, 'utf8') } : {}),
+      }
+    : undefined,
   onConnect: async client => {
     await client.query("SET TIME ZONE 'Asia/Kolkata'")
     if (prod) await client.query('SET search_path TO gym_private')

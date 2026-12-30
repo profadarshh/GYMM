@@ -29,8 +29,11 @@ services:
       # Vercel's stable production origin, HTTPS with no trailing slash.
       - key: APP_URL
         sync: false
-      # Supabase Postgres session pooler URI, port 5432.
+      # Neon (or another PostgreSQL provider) connection URI. Use port 5432;
+      # DATABASE_CA_FILE is optional and only needed for a private/custom CA.
       - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_CA_FILE
         sync: false
       - key: ADMIN_EMAIL
         sync: false
