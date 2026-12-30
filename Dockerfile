@@ -1,8 +1,11 @@
-FROM node:24-bookworm-slim
+FROM node:24.12-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package*.json ./
-RUN npm ci
+RUN npm ci --include=dev
+COPY scripts/extract-reference.mjs ./scripts/
+COPY ui ./ui
+COPY ["Algions-Gym-V3 (2).html", "./"]
 COPY app ./app
 COPY public ./public
 COPY next.config.mjs tsconfig.json next-env.d.ts ./
@@ -11,4 +14,5 @@ COPY backend ./backend
 COPY migrations ./migrations
 COPY tests ./tests
 USER node
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD node -e "fetch('http://127.0.0.1:4173/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node","backend/server.mjs"]

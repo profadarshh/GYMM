@@ -6,7 +6,7 @@ import pg from 'pg'
 
 test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>{
  const url=new URL(process.env.DATABASE_URL)
- assert.equal(url.hostname,'db')
+ assert.ok(['db','localhost','127.0.0.1'].includes(url.hostname))
  const name='qa_'+randomBytes(8).toString('hex')
  const root=new pg.Client({connectionString:url.href})
  await root.connect()

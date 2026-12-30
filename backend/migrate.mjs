@@ -11,7 +11,7 @@ export async function migrate() {
       await q('CREATE SCHEMA IF NOT EXISTS gym_private')
       await q('REVOKE ALL ON SCHEMA gym_private FROM PUBLIC')
     }
-    for (const file of ['001_initial.sql', '002.sql', '003_plans.sql', '004_security_ads.sql', '005_campaign_controls.sql', '006_brand_theme.sql', '007_green_brand.sql', '008_profile_avatar.sql', '009_notification_history.sql', '010_deleted_member_history.sql', '011_notification_targets.sql', '012_private_avatars_single_sessions.sql'])
+    for (const file of ['001_initial.sql', '002.sql', '003_plans.sql', '004_security_ads.sql', '005_campaign_controls.sql', '006_brand_theme.sql', '007_green_brand.sql', '008_profile_avatar.sql', '009_notification_history.sql', '010_deleted_member_history.sql', '011_notification_targets.sql', '012_private_avatars_single_sessions.sql', '013_scalability_indexes.sql', '014_optional_gym_name.sql', '015_member_qr_codes.sql', '016_popup.sql'])
       await q(
         (await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8')).replace(
           /BEGIN;|COMMIT;/gi,
@@ -24,7 +24,7 @@ export async function migrate() {
       legacy = (await q('select payload from legacy_application_state'))[0]?.payload
     const email = env.ADMIN_EMAIL || legacy?.admin.email
     check(email && /^[^\s@]+@[^\s@]+$/.test(email), 'Configure ADMIN_EMAIL')
-    await q('insert into gym_settings(name) values($1)', env.GYM_NAME || 'Muscle Factory')
+    await q('insert into gym_settings(name) values(null)')
     const [owner] = await q(
       "insert into accounts(id,email,name,role,status) values(gen_random_uuid(),lower($1),$2,'admin','active') returning *",
       email,

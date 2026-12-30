@@ -2,7 +2,7 @@
 function emptyState() {
   let preferences = {}
   try { preferences = JSON.parse(localStorage.getItem('algions-preferences') || '{}') } catch {}
-  return { gym: 'Algions Gym', owner: {}, members: [], plans: [], visits: [], role: 'guest',
+  return { gym: '', owner: {}, members: [], plans: [], visits: [], role: 'guest',
     dark: !!preferences.dark, accent: preferences.accent || 'iron', still: !!preferences.still,
     alerts: preferences.alerts !== false, logs: [], inbox: [], messages: [], deliveries: [], radius: 120 }
 }
@@ -39,7 +39,7 @@ function hydrate(data) {
   }
   const plans=rawPlans.map(p=>({...p,backendId:p.id,id:numberId(planIds,p.id,1),months:p.months||0,days:p.duration_days,price:p.price_paise/100}))
   plans.push({id:0,name:'No plan assigned',months:0,days:0,price:0,archived:true})
-  db={...db,gym:data.gym.name,role:data.a.role==='admin'?'owner':'member',owner:{...data.a,pic:-1},
+  db={...db,gym:data.gym.name||'',role:data.a.role==='admin'?'owner':'member',owner:{...data.a,pic:-1},
     radius:data.gym.radius_m,qr:data.qr?.payload,qrDate:data.qr?.created_at?.slice(0,10)||today,
     plans,members:data.members.map(m=>({...m,backendId:m.id,id:numberId(memberIds,m.id,1001),pic:-1,plan:m.plan_id?numberId(planIds,m.plan_id,1):0,end:m.expires_on||'1970-01-01',joined:(m.created_at||today).slice(0,10),pending:m.status==='pending'})),
     visits:data.visits.map(v=>({...v,mid:numberId(memberIds,v.member_id,1001),date:v.gym_date,at:localStamp(v.checked_in_at).slice(11),method:v.method==='qr'?'QR':'Manual'})),
@@ -85,9 +85,9 @@ go = function(p,opts={},fromBack=false) {
   const url=page==='login'?'/login':`/${owner()?'owner':'member'}${page==='home'?'':'/'+page}`
   history.replaceState(history.state,'',url)
 }
-render = function() { originalRender(); if(page!=='login') document.title=(pages[page]?.[0]||'Gym')+' · '+db.gym }
+render = function() { originalRender(); document.title=db.gym ? (pages[page]?.[0]||'Gym')+' · '+db.gym : (pages[page]?.[0]||'Gym Portal') }
 login = function() {
-  return originalLogin().replace(/value="GymDemo"/g,'value=""').replace(/value="(?:owner|isha|member)@example.com"/g,'value=""').replaceAll('autocomplete="off"','autocomplete="on"').replace('Demo details are prefilled','Use your registered account credentials.')
+  return originalLogin().replace(/value="[^"]*"/g,'value=""').replaceAll('autocomplete="off"','autocomplete="on"').replace('Demo details are prefilled','Use your registered account credentials.')
 }
 shell = function() {
   return originalShell().replace(/<button[^>]*data-a="switch"[\s\S]*?<\/button>/,'').replace('Account and demo views','Account')
@@ -95,7 +95,8 @@ shell = function() {
 account = function() { sheet('Account',row('go:profile',person(),person().name,'View profile')+row('go:settings','Settings','Settings')+row('logout','LogOut','Sign out')) }
 more = function() { return title('More')+panel('Account',row('account',person(),person().name,owner()?'Gym owner':'Member')+navList().filter(p=>!['home','members','attendance','qr','membership','scan'].includes(p)).map(p=>row('go:'+p,pages[p][1],pages[p][0])).join('')+row('logout','LogOut','Sign out')) }
 settings = function() {
-  return originalSettings().replace('Demo settings','Account settings').replace(/<button[^>]*data-a="reset"[\s\S]*?<\/button>/,'').replace('Changes stay in this browser. Sign-in, messages and location checks are simulated.','Appearance preferences apply to this browser. Account and gym changes are saved securely.')+
+  const setup = owner() && !db.gym ? panel('Complete your gym setup','<p>Please configure your gym name to personalize your application.</p>'+btn('gym','Configure gym name','Dumbbell','btn lime'),'','gapTop') : ''
+  return setup + originalSettings().replace('Demo settings','Account settings').replace(/<button[^>]*data-a="reset"[\s\S]*?<\/button>/,'').replace('Changes stay in this browser. Sign-in, messages and location checks are simulated.','Appearance preferences apply to this browser. Account and gym changes are saved securely.')+
     panel('Notifications',row('push','Bell','Browser notifications',live.deviceEnabled?'Enabled on this device':'Enable alerts on this device',btn('push',live.deviceEnabled?'Disable':'Enable','','btn small')),'','gapTop')
 }
 memberHome = function() { return originalMemberHome()+(live.ads||[]).map(a=>panel(esc(a.title),'<p>'+esc(a.body)+'</p>','','gapTop')).join('') }
@@ -111,7 +112,7 @@ memberForm = function(id) {
 }
 memberSheet = function(id) {
   const m=member(id); if(!m) throw Error('Member no longer available. Refresh the list.')
-  sheet('Member details','<div class="identity">'+avatar(m)+'<h2>'+esc(m.name)+'</h2><small>'+esc(m.code||'')+'</small>'+accountBadge(m)+'</div>'+kv('Email',m.email)+kv('Phone',m.phone||'Not added')+kv('Plan',plan(m.plan).name)+kv('Expiry',m.plan?full(m.end):'No plan assigned')+'<div class="pair memberActions gapTop">'+btn('edit:'+id,'Edit','Pencil','btn outline')+btn('renew:'+id,'Renew','Repeat2')+btn('deleteMember:'+id,'Delete permanently','Trash2','btn outline danger')+'</div>'+row('report:'+id,'CalendarDays','Attendance report')+row('check:'+id,'UserRoundCheck','Check in')+row('history:'+id,'History','Visit history')+row('invite:'+id,'Mail','Send account invitation')+row('status:'+id,'UserRound',m.status==='suspended'?'Activate account':'Suspend account'))
+  sheet('Member details','<div class="identity">'+avatar(m)+'<h2>'+esc(m.name)+'</h2><small>'+esc(m.code||'')+'</small>'+accountBadge(m)+'</div>'+kv('Email',m.email)+kv('Phone',m.phone||'Not added')+kv('Plan',plan(m.plan).name)+kv('Expiry',m.plan?full(m.end):'No plan assigned')+'<div class="pair memberActions gapTop">'+btn('edit:'+id,'Edit','Pencil','btn outline')+btn('renew:'+id,'Renew','Repeat2')+btn('memberQr:'+id,'Download member QR','QrCode','btn outline')+btn('deleteMember:'+id,'Delete permanently','Trash2','btn outline danger')+'</div>'+row('report:'+id,'CalendarDays','Attendance report')+row('check:'+id,'UserRoundCheck','Check in')+row('history:'+id,'History','Visit history')+row('invite:'+id,'Mail','Send account invitation')+row('status:'+id,'UserRound',m.status==='suspended'?'Activate account':'Suspend account'))
 }
 function attendanceReport(m,rows) { const month=today.slice(0,7),last=new Date(Number(month.slice(0,4)),Number(month.slice(5))-1+1,0).getDate(),present=new Set(rows.map(v=>v.date||v.gym_date).filter(d=>d?.startsWith(month))),cells=Array.from({length:last},(_,i)=>{const d=month+'-'+String(i+1).padStart(2,'0'),future=d>today;return `<span class="memberDay ${present.has(d)?'present':future?'future':'absent'}" title="${d}">${i+1}</span>`}).join('');return sheet(esc(m.name)+' · Attendance','<div class="attendanceSummary"><strong>'+present.size+'</strong><span>days present in '+esc(month)+'</span></div><div class="memberCalendar">'+cells+'</div><div class="calendarLegend"><span class="present">Present</span><span class="absent">Absent</span><span class="future">Future</span></div>') }
 renewForm = function(id) { const m=member(id); ui.renewID=id;sheet('Renew membership',form('renew:'+id,select('Choose a plan','renewPlan',db.plans.filter(p=>p.backendId&&!p.archived).map(p=>[p.id,p.name]),m.plan)+'<div id="estimate">'+estimate(m,m.plan)+'</div>','Confirm renewal')) }
@@ -123,7 +124,7 @@ qrValue = function() { if(!live.qr?.payload)throw Error('Generate a gym QR code 
 const referenceQRPage=qrPage
 qrPage = function() { return live.qr?.payload?referenceQRPage():title('QR code','Gym check-in')+panel('No active QR code','<p>Generate a code for members to check in.</p>'+btn('generate','Generate QR code','QrCode','btn gapTop')) }
 qrSvg = function() { return live.svg||'' }
-profile = function() { const m=person();return title('Profile','',btn('editprofile','Edit profile','Pencil'))+panel('Account','<div class="identity">'+avatar(m)+'<h2>'+esc(m.name)+'</h2></div>'+kv('Email',m.email)+kv('Phone',m.phone||'Not added')+row('password','LockKeyhole','Change password')+row('logout','LogOut','Sign out'),'','compact') }
+profile = function() { const m=person();return title('Profile','',btn('editprofile','Edit profile','Pencil'))+panel('Account','<div class="identity">'+avatar(m)+'<h2>'+esc(m.name)+'</h2></div>'+kv('Email',m.email)+kv('Phone',m.phone||'Not added')+(db.gym?kv('Gym',db.gym):'')+row('password','LockKeyhole','Change password')+row('logout','LogOut','Sign out'),'','compact') }
 membership = function() {const m=me(),p=plan(m.plan);return title('My membership')+'<div class="memberPass"><div class="cardFace">'+brand()+'<div class="idOwner">'+avatar(m)+'<div class="grow"><h2>'+esc(m.name)+'</h2><small>'+esc(m.code||'')+'</small></div></div><div class="passDetails"><div class="grow"><small>Plan</small><strong>'+esc(p.name)+'</strong></div><div><small>Valid until</small><strong>'+(m.plan?full(m.end):'Not assigned')+'</strong></div></div></div>'+panel('Plan details',kv('Member since',full(m.joined))+kv('Plan price',money(p.price))+btn('request','Request renewal','Repeat2','btn wide gapTop'),accountBadge(m),'details')+'</div>'}
 function setupForm() {sheet(activation?'Activate account':'Set your password',form('setup',(activation?field('Temporary password','temp','','password','required autocomplete="one-time-code"'):'')+field('New password','password','','password','required minlength="10" maxlength="200" autocomplete="new-password"'),'Save password'))}
 async function avatarData(file) { if(!file||!file.size)return undefined; if(!/^image\/(jpeg|png|webp)$/.test(file.type))throw Error('Choose a JPG, PNG, or WebP image.'); if(file.size>8*1024*1024)throw Error('Profile images must be smaller than 8 MB.'); const image=await createImageBitmap(file),scale=Math.min(1,512/Math.max(image.width,image.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/webp',.82) }
@@ -131,8 +132,8 @@ async function download(path,name) {
   const r=await fetch('/api/'+path,{credentials:'same-origin'});if(!r.ok)throw Error('Download failed. Please sign in and try again.')
   const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
 }
-scanner = function() {return title('Scan to check in')+'<section class="card compact qrpanel"><div class="scanner">'+icon('ScanLine',92)+'</div><h2>'+esc(db.gym)+'</h2><p>Scan the gym QR code. An active membership and verified location are required.</p><div class="stack">'+btn('camera','Use camera','Camera')+form('scan-code',field('QR code value','payload','','text','required minlength="16" maxlength="256"'),'Verify code and location')+'</div></section>'}
-function attendanceConfirmation(result, already=false) { const m=result?.member||me(), v=result?.attendance||{}, at=result?.details?.checked_in_at||v.checked_in_at, time=result?.details?.check_time||localStamp(at).slice(11), date=(v.gym_date||localStamp(at).slice(0,10)); sheet(already?'Attendance already marked':'Attendance verified','<div class="attendanceVerified '+(already?'already':'')+'"><div class="verifyPhoto">'+avatar({...m,backendId:m.backendId||m.id})+'</div>'+(already?'<div class="infoMark">i</div>':'<div class="successMark">✓</div>')+'<h2>'+esc(m.name||'Member')+'</h2><p><strong>'+esc(already?'Your attendance has already been marked today.':'Attendance marked successfully.')+'</strong></p>'+kv('Member ID',m.code||'Not assigned')+kv('Date',date)+kv('Check-in time',time)+(m.validity?kv('Membership',m.validity):'')+'<button class="btn lime wide gapTop" data-a="go:home">Back to dashboard</button></div>') }
+scanner = function() {return title('Scan to check in')+'<section class="card compact qrpanel"><div class="scanner">'+icon('ScanLine',92)+'</div><h2>'+esc(db.gym||'Gym Portal')+'</h2><p>Scan the gym QR code. An active membership and verified location are required.</p><div class="stack">'+btn('camera','Use camera','Camera')+form('scan-code',field('QR code value','payload','','text','required minlength="16" maxlength="256"'),'Verify code and location')+'</div></section>'}
+function attendanceConfirmation(result, already=false) { const m=result?.member||me(), v=result?.attendance||{}, at=result?.details?.checked_in_at||v.checked_in_at, time=result?.details?.check_time||localStamp(at).slice(11), date=(v.gym_date||localStamp(at).slice(0,10)); sheet(already?'Attendance already marked':'Attendance verified','<div class="attendanceVerified '+(already?'already':'')+'"><div class="verifyPhoto">'+avatar({...m,backendId:m.backendId||m.id})+'</div>'+(already?'<div class="infoMark">i</div>':'<div class="successMark">✓</div><span class="verifiedLabel">VERIFIED</span>')+'<h2>'+esc(m.name||'Member')+'</h2><p><strong>'+esc(already?'Your attendance has already been marked today.':'Attendance marked successfully.')+'</strong></p>'+kv('Member ID',m.code||'Not assigned')+kv('Date',date)+kv('Check-in time',time)+(m.validity?kv('Membership',m.validity):'')+'<button class="btn lime wide gapTop" data-a="go:home">Back to dashboard</button></div>') }
 async function checkIn(payload) {
   try { const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));const result=await request('scan',{payload,lat:position.coords.latitude,lon:position.coords.longitude,accuracy:position.coords.accuracy,time:Date.now()});await refresh();attendanceConfirmation(result,false) }
   catch(error) { if(error.code==='ATTENDANCE_ALREADY_MARKED'){attendanceConfirmation({member:me(),details:error.details},true);return} throw error }
@@ -157,7 +158,8 @@ act = async function(action) {
   if(requestBusy)return
   const [a,id='']=action.split(':'),m=member(id)
   try {
-    const postActions=['logout','refresh','replaceYes','generate','retry','read','notice','deleteNotice','publish','request','push','statusYes','inviteYes','qrfile','file','camera','location','mapSave','campaign','editCampaign','deleteCampaign','deleteCampaignYes']
+    if(a==='popupManager'){await popupManager();return}
+    const postActions=['logout','refresh','replaceYes','generate','retry','read','notice','deleteNotice','publish','request','push','statusYes','inviteYes','qrfile','memberQr','file','camera','location','mapSave','campaign','editCampaign','deleteCampaign','deleteCampaignYes']
     if(postActions.includes(a))requestBusy=true
     if(a==='switch'||a==='simulate'||a==='scanconfirm'||a==='reset'||a==='resetYes'||a==='restore')throw Error('This action is not available on a live account.')
     if(a==='logout'){await request('logout',{});live=null;memberIds.clear();planIds.clear();db=emptyState();go('login');return}
@@ -166,7 +168,8 @@ act = async function(action) {
     if(a==='replace'){confirmSheet('Replace QR code?','The current code will stop working. Display the new code after replacement.','replaceYes','Replace');return}
     if(a==='replaceYes'||a==='generate'){await mutate(a==='generate'?'generate':'replace',{},'QR code ready');return}
     if(a==='qrfile'){await download('qr/'+id,'gym-qr.'+id);return}
-    if(a==='file'){await request('export',{format:id.toUpperCase(),type:ui.report});originalAct(action);return}
+    if(a==='memberQr'){if(!m?.backendId)throw Error('Member QR is unavailable.');await download('member-qr/'+m.backendId+'/png','member-qr-'+(m.code||id)+'.png');return}
+    if(a==='file'){await download('export/'+id.toLowerCase()+'?type='+encodeURIComponent(ui.report||'Attendance'),'attendance-'+today()+'.'+id.toLowerCase());return}
     if(a==='read'){await mutate('read',{},'Marked all as read');return}
     if(a==='notice'){const n=db.inbox.find(n=>n.id===id);if(!n)return;await request('read',{id});await refresh();if(owner()&&n.target_path?.startsWith('member:')){const target=db.members.find(x=>x.backendId===n.target_path.slice(7));closeSheet();if(target){memberSheet(target.id);return}}render();sheet(n.title,'<div class="reading"><p>'+esc(n.body)+'</p><small>'+when(n.when)+'</small></div><div class="pair gapTop">'+(n.deleted_at?tag('In history'):btn('deleteNotice:'+id,'Delete notification','Trash2','btn outline'))+'</div>');return}
     if(a==='report'){const m=member(id);if(m)attendanceReport(m,db.visits.filter(v=>v.mid===m.id));return}
@@ -224,11 +227,101 @@ submit = async function(f) {
 const baseRender=render
 render=function(){baseRender();if(page!=='login'){for(const node of app.querySelectorAll('small')){const match=node.textContent.match(/^AG-(\d+)/);if(match){const m=member(match[1]);if(m?.code)node.textContent=node.textContent.replace(match[0],m.code)}}}}
 document.addEventListener('click',event=>{const map=event.target.closest?.('[data-map]');if(!map)return;const rect=map.getBoundingClientRect(),x=(event.clientX-rect.left)/rect.width-.5,y=(event.clientY-rect.top)/rect.height-.5,lat=locationNumber(map.dataset.lat,20)-y*.017,lon=locationNumber(map.dataset.lon,78)+x*.026/Math.max(.2,Math.cos(locationNumber(map.dataset.lat,20)*Math.PI/180));pickedLocation={lat,lon};map.dataset.lat=lat;map.dataset.lon=lon;const coords=$('#mapCoords');if(coords)coords.textContent=`${lat.toFixed(6)}, ${lon.toFixed(6)}`})
+const dashboardHome = home
+home = function() {
+  return dashboardHome() + panel('Opening advertisement',btn('popupManager','Manage popup','Megaphone','btn outline'),'','gapTop')
+}
+async function popupManager() {
+  const {popup} = await request('popup?preview=1')
+  const id = popup?.id || 'none'
+  const status = !popup ? 'No image' : !popup.publication ? 'Draft' : popup.active ? 'Published · Active' : 'Published · Inactive'
+  const control = (action,label) => '<button type="button" class="btn outline" data-popup="'+action+'">'+label+'</button>'
+  sheet('Opening advertisement','<div class="stack" id="popupEditor"><strong>'+status+'</strong>'+
+    '<img class="popupPreview" alt="Advertisement preview" hidden>'+
+    '<label class="fileField">Advertisement image<input type="file" accept="image/jpeg,image/png,image/webp"></label>'+
+    '<small>JPEG, PNG or WebP up to 5 MB. Saving a replacement takes the old image offline until you publish.</small>'+
+    '<p role="alert"></p>'+control('upload',popup?'Replace with draft':'Save draft')+
+    (popup ? control('publish',popup.publication?'Republish':'Publish')+
+      (popup.publication ? popup.active ? control('deactivate','Deactivate') : control('activate','Activate') : '')+
+      control('delete','Delete advertisement') : '')+'</div>')
+  const editor = $('#popupEditor'), input = editor.querySelector('input'), preview = editor.querySelector('img')
+  const message = editor.querySelector('[role=alert]'), saveButton = editor.querySelector('[data-popup=upload]')
+  saveButton.disabled = true
+  let uploadFile
+  preview.onerror = () => { preview.hidden=true; message.textContent='Cannot preview this image.' }
+  if(popup) {
+    preview.src='/api/popup?preview=1&image='+encodeURIComponent(popup.publication || id)
+    preview.hidden=false
+  }
+  input.onchange = async () => {
+    const file = input.files[0]
+    saveButton.disabled=true
+    message.textContent=''
+    if(!file)return
+    for(const button of editor.querySelectorAll('[data-popup]'))button.disabled=true
+    if(file.size>5242880){message.textContent='Image exceeds 5 MB.';return}
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)){message.textContent='Choose JPEG, PNG or WebP.';return}
+    const sample = new Uint8Array(await file.slice(0,12).arrayBuffer())
+    const signature = String.fromCharCode(...sample)
+    if(!signature.startsWith('\xff\xd8\xff') && !signature.startsWith('\x89PNG\r\n\x1a\n') &&
+       !(signature.startsWith('RIFF') && signature.slice(8)==='WEBP')){
+      message.textContent='Cannot preview this image.'
+      return
+    }
+    const url=URL.createObjectURL(file)
+    try {
+      const candidate=new Image()
+      candidate.src=url
+      await candidate.decode()
+      const w=candidate.naturalWidth,h=candidate.naturalHeight
+      if(Math.min(w,h)<32 || Math.max(w,h)>8192 || w*h>24000000){
+        message.textContent='Use 32–8192 pixels per side and at most 24 megapixels.'
+        return
+      }
+      let body=file
+      // Keep large photos within serverless request limits.
+      if(file.size>4000000){
+        const canvas=document.createElement('canvas'), scale=Math.min(1,1920/Math.max(w,h))
+        canvas.width=Math.round(w*scale)
+        canvas.height=Math.round(h*scale)
+        canvas.getContext('2d').drawImage(candidate,0,0,canvas.width,canvas.height)
+        body=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.9))
+        if(!body || body.size>4000000)throw Error()
+      }
+      if(input.files[0]!==file)return
+      uploadFile=body
+      preview.src=url
+      preview.hidden=false
+      await preview.decode()
+      saveButton.disabled=false
+    } catch { message.textContent='Cannot preview this image.' }
+    finally { URL.revokeObjectURL(url) }
+  }
+  editor.onclick = async event => {
+    const action=event.target.dataset.popup
+    if(!action || (action==='delete' && !confirm('Delete the opening advertisement?')))return
+    for(const control of editor.querySelectorAll('button,input'))control.disabled=true
+    message.textContent='Saving…'
+    try {
+      if(action==='upload') {
+        const response=await fetch('/api/popup-upload',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Popup-Id':id},body:uploadFile,signal:AbortSignal.timeout(30000)})
+        if(!response.ok)throw Error((await response.json().catch(()=>({}))).error || 'Upload failed. Try a smaller image.')
+      } else await request('popup',{id,action})
+      if(editor.isConnected)await popupManager()
+    } catch(error) {
+      message.textContent=error.message || 'Save failed. Please retry.'
+      input.disabled=false
+      event.target.disabled=false
+    }
+  }
+}
 async function boot() {
+  window.__gymStartup?.stage(2)
   const hash=location.hash.match(/^#(activation|reset)=(.+)$/)
   if(hash){setupToken=decodeURIComponent(hash[2]);activation=hash[1]==='activation';history.replaceState({},'', '/login')}
-  try { await refresh();const slug=location.pathname.split('/')[2];page=slug&&[...navList(),'profile','more'].includes(slug)?slug:'home';go(page) }
+  try { await refresh();window.__gymStartup?.identity(live.gym.name);window.__gymStartup?.stage(3);const slug=location.pathname.split('/')[2];page=slug&&[...navList(),'profile','more'].includes(slug)?slug:'home';go(page) }
   catch(error){db.role='guest';page='login';render();if(!/Sign in again/.test(error.message))notify(error.message)}
-  if(hash)setupForm();else intro()
+  if(hash)setupForm()
+  window.__gymStartup?.stage(4)
 }
 boot()

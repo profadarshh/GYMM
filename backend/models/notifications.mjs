@@ -60,12 +60,12 @@ export async function updatePreferences({ op, id, q, a, b, sid }) {
 export async function manageDelivery({ op, id, q, b, log, a }) {
   if (op === 'ad') {
     check(b.title?.trim() && b.title.trim().length <= 120 && b.body?.trim() && b.body.trim().length <= 1000)
-    const [active] = await q("select count(*)::int count from advertisements where active and (ends_at is null or ends_at>now())")
+    const [active] = await q("select count(*)::int count from advertisements where popup_image is null and active and (ends_at is null or ends_at>now())")
     check(id || active.count < 3, 'You can have at most 3 active advertisements. Archive one before creating another.', 409)
     if (b.target)
       check((await q("select id from accounts where id=$1 and role='member' and status='active'", b.target)).length, 'Select an active member')
     const [ad] = await q(
-      'insert into advertisements(id,target,title,body,batch_size,starts_at,ends_at) values(coalesce($1,gen_random_uuid()),$2,$3,$4,$5,coalesce($6,now()),$7) on conflict(id) do update set target=$2,title=$3,body=$4,batch_size=$5,starts_at=coalesce($6,advertisements.starts_at),ends_at=$7,active=true returning *',
+      'insert into advertisements(id,target,title,body,batch_size,starts_at,ends_at) values(coalesce($1,gen_random_uuid()),$2,$3,$4,$5,coalesce($6,now()),$7) on conflict(id) do update set target=$2,title=$3,body=$4,batch_size=$5,starts_at=coalesce($6,advertisements.starts_at),ends_at=$7,active=true where advertisements.popup_image is null returning *',
       id,
       b.target || null,
       b.title.trim(),
@@ -74,11 +74,12 @@ export async function manageDelivery({ op, id, q, b, log, a }) {
       b.starts_at || null,
       b.ends_at || null,
     )
+    check(ad, "Advertisement unavailable", 409)
     await log(ad.id, null, ad)
     return
   }
   if (op === 'archiveAd') {
-    await q('update advertisements set active=false where id=$1', id)
+    await q('update advertisements set active=false where popup_image is null and id=$1', id)
     await log(id)
     return
   }

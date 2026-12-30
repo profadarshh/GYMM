@@ -1,6 +1,6 @@
 BEGIN;
 CREATE TABLE IF NOT EXISTS gym_settings (
- id boolean PRIMARY KEY DEFAULT true CHECK(id), name text NOT NULL,
+ id boolean PRIMARY KEY DEFAULT true CHECK(id), name text,
  timezone text NOT NULL DEFAULT 'Asia/Kolkata', currency text NOT NULL DEFAULT 'INR',
  address text, latitude double precision CHECK(latitude BETWEEN -90 AND 90),
  longitude double precision CHECK(longitude BETWEEN -180 AND 180),

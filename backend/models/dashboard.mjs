@@ -9,7 +9,12 @@ export async function health(sid) {
     )
   )[0]
 }
-export async function dashboard(a, sid, { from, to }) {
+export async function dashboard(a, sid, params = {}) {
+  const { from, to } = params
+  const pageSize = Math.min(100, Math.max(1, Number.parseInt(params.pageSize || '50', 10) || 50))
+  const page = (name) => Math.max(1, Number.parseInt(params[name] || '1', 10) || 1)
+  const logsPage = page('logsPage'), jobsPage = page('jobsPage'), deletedPage = page('deletedPage')
+  const offset = value => (value - 1) * pageSize
   const admin = a.role === 'admin',
     id = admin ? null : a.id
   delete a.password_hash
@@ -41,7 +46,7 @@ export async function dashboard(a, sid, { from, to }) {
     ),
     notes: await inbox(a.id),
     ads: await query(
-      'select id,title,body from advertisements where active and starts_at<=now() and (ends_at is null or ends_at>now()) and ($1::uuid is null or target is null or target=$1) order by created_at desc limit 3',
+      'select id,title,body from advertisements where popup_image is null and active and starts_at<=now() and (ends_at is null or ends_at>now()) and ($1::uuid is null or target is null or target=$1) order by created_at desc limit 3',
       id,
     ),
     deviceEnabled: !!firebase && !!(await query('select 1 from devices where sid=$1', sid)).length,
@@ -49,14 +54,19 @@ export async function dashboard(a, sid, { from, to }) {
       ? {
           plans: await query('select * from plans order by name'),
           logs: await query(
-            'select e.*,a.name actor from audit_events e left join accounts a on a.id=actor_id order by e.id desc',
+            'select e.*,a.name actor from audit_events e left join accounts a on a.id=actor_id order by e.id desc limit $1 offset $2',
+            pageSize,
+            offset(logsPage),
           ),
           campaigns: await query('select * from campaigns order by due desc'),
-          memberHistory: await query('select id,deleted_at,snapshot from deleted_member_history order by deleted_at desc'),
-          advertisements: await query('select * from advertisements order by created_at desc'),
+          memberHistory: await query('select id,deleted_at,snapshot from deleted_member_history order by deleted_at desc,id desc limit $1 offset $2', pageSize, offset(deletedPage)),
+          advertisements: await query('select * from advertisements where popup_image is null order by created_at desc'),
           jobs: await query(
-            "select id,channel,status,payload->>'title' title,payload->>'id' target,next_attempt_at from delivery_jobs order by next_attempt_at desc limit 100",
+            "select id,channel,status,payload->>'title' title,payload->>'id' target,next_attempt_at from delivery_jobs order by next_attempt_at desc,id desc limit $1 offset $2",
+            pageSize,
+            offset(jobsPage),
           ),
+          pagination: { pageSize, logsPage, jobsPage, deletedPage },
         }
       : {}),
   }

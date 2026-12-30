@@ -1,23 +1,34 @@
-const backendOrigin = (process.env.BACKEND_API_URL || process.env.BACKEND_API_ORIGIN || 'https://apii.algions.com').replace(/\/$/, '')
+const configuredBackendOrigin = process.env.BACKEND_API_URL || process.env.BACKEND_API_ORIGIN || process.env.RENDER_API_ORIGIN
+const backendOrigin = configuredBackendOrigin?.replace(/\/$/, '') || ''
 const frontendOrigin = process.env.APP_URL || 'https://gym.algions.com'
 const internalApiSecret = process.env.INTERNAL_API_SECRET || ''
-const allowedGet = new Set(['health', 'public-config', 'state', 'notifications'])
+const allowedGet = new Set(['health', 'public-config', 'state', 'notifications', 'popup'])
 const allowedPost = new Set(['logout', 'password', 'profile', 'renewalRequest', 'push', 'read', 'deleteNotification', 'announce', 'retry', 'ad', 'archiveAd', 'editAnnouncement', 'deleteAnnouncement', 'scan', 'manual', 'correct', 'create', 'edit', 'renew', 'extend', 'assign', 'status', 'invite', 'deleteMember', 'settings', 'test', 'generate', 'replace', 'revoke', 'plan', 'export'])
 
 function allowed(path: string[], method: string) {
+  if (path.length === 1 && method === 'POST' && ['popup','popup-upload'].includes(path[0])) return true
   if (path.length === 2 && path[0] === 'auth' && ['login', 'forgot', 'setup'].includes(path[1])) return method === 'POST'
   if (path.length === 2 && path[0] === 'avatar') return method === 'GET'
   if (path.length === 2 && path[0] === 'qr' && ['pdf', 'png', 'svg'].includes(path[1])) return method === 'GET'
+  if (path.length === 2 && path[0] === 'export' && ['csv', 'xlsx', 'pdf'].includes(path[1])) return method === 'GET'
   if (path.length !== 1) return false
   return method === 'GET' ? allowedGet.has(path[0]) : method === 'POST' && allowedPost.has(path[0])
 }
 
 async function proxy(request: Request, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params
+  if (request.method === 'POST' && path[0].startsWith('popup')) {
+    if (request.headers.get('origin') !== frontendOrigin) return new Response(null, {status:403})
+    if (Number(request.headers.get('content-length')) > 5242880) return new Response(null, {status:413})
+  }
   if (!allowed(path, request.method)) return Response.json({ code: 'NOT_FOUND', error: 'Not found' }, { status: 404 })
   if (path.length === 1 && path[0] === 'public-config' && request.method === 'GET')
     return Response.json({ turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '' }, { headers: { 'Cache-Control': 'no-store' } })
-  if (process.env.NODE_ENV === 'production' && !internalApiSecret) return Response.json({ code: 'GATEWAY_MISCONFIGURED', error: 'Gateway unavailable' }, { status: 503 })
+  const validOrigin = process.env.NODE_ENV === 'production'
+    ? /^https:\/\/[^/]+(?:\/[^/]*)?$/i.test(backendOrigin)
+    : /^https?:\/\/[^/]+(?:\/[^/]*)?$/i.test(backendOrigin)
+  if (!backendOrigin || !validOrigin || (process.env.NODE_ENV === 'production' && !internalApiSecret))
+    return Response.json({ code: 'GATEWAY_MISCONFIGURED', error: 'Gateway unavailable' }, { status: 503 })
   const target = `${backendOrigin}/api/${path.map(segment => encodeURIComponent(segment)).join('/')}${new URL(request.url).search}`
   const headers = new Headers(request.headers)
   headers.delete('host')

@@ -8,6 +8,8 @@
 | Key | Value to enter |
 | --- | --- |
 | APP_URL | `https://gym.algions.com` with https and no trailing slash. Used for email links and allowed browser origin. |
+| BACKEND_API_URL | Canonical HTTPS Render/API origin used only by the Vercel server-side gateway. `BACKEND_API_ORIGIN` and legacy `RENDER_API_ORIGIN` are accepted during migration, but this variable takes precedence. |
+| REDIS_URL | Production Redis-compatible connection string. Required for shared rate limiting; production does not fall back to process-local limits. |
 | DATABASE_URL | Dedicated Supabase PostgreSQL session pooler URI on port 5432, with URL-encoded password. |
 | DATABASE_CA_FILE | Optional path to a Supabase root certificate. The repository includes a public fallback CA; set this only when using a custom certificate file. |
 | ADMIN_EMAIL | Real owner inbox for the first password setup. |
@@ -15,7 +17,7 @@
 | SENDER_EMAIL | Verified sender address from Brevo. |
 
 3. Apply the Blueprint. Startup runs the database migrations, then queues a real owner setup email on a new database. Check the assigned Render URL with `/healthz` appended. Expect HTTP 200 and OK. The same origin serves the Next.js frontend and API.
-4. Set `RENDER_API_ORIGIN` on Vercel to `https://apii.algions.com`. Redeploy Vercel and test `/api/health` through the frontend. If the initial setup link expired, use Forgot password on the owner portal.
+4. Set `BACKEND_API_URL` on Vercel to `https://apii.algions.com` (the gateway also accepts the legacy `RENDER_API_ORIGIN` during migration). Redeploy Vercel and test `/api/health` through the frontend. If the initial setup link expired, use Forgot password on the owner portal.
 5. Code auto-deployment is off. Use **Manual Deploy → Deploy latest commit** for later releases. Blueprint configuration sync is separate. Change existing secrets through the service Environment page. Production does not allow Wi-Fi test check-ins. Configure the gym GPS before testing attendance.
 
 ## Vercel, Render and Supabase

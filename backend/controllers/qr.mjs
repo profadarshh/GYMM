@@ -19,14 +19,14 @@ export async function poster(req, res) {
   doc
     .font('Helvetica-Bold')
     .fontSize(26)
-    .text(qr.name, { align: 'center' })
+    .text(qr.name || 'Attendance QR', { align: 'center' })
     .moveDown()
     .fontSize(32)
     .text('SCAN TO CHECK IN', { align: 'center' })
     .image(png, 82, 205, { width: 430 })
     .font('Helvetica')
     .fontSize(16)
-    .text('1. Open ' + qr.name + '\n2. Tap Scan to Check In\n3. Scan this QR code', 82, 650, {
+    .text('1. Open the member portal\n2. Tap Scan to Check In\n3. Scan this QR code', 82, 650, {
       align: 'center',
       width: 430,
       lineGap: 8,

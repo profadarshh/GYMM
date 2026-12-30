@@ -1,10 +1,41 @@
 import { timingSafeEqual } from 'node:crypto'
-import { env, prod, lan, origin, internalApiSecret } from '../config.mjs'
+import { createClient } from 'redis'
+import { env, prod, lan, origin, internalApiSecret, redisUrl } from '../config.mjs'
 import { digest } from '../security.mjs'
 const buckets = new Map()
-export function bucketLimit({ capacity, refillPerSecond }) {
-  return (req, res, next) => {
+let redis
+let redisPromise
+async function sharedLimit(name, key, capacity, windowMs) {
+  if (!redis && redisUrl) {
+    redis = createClient({ url: redisUrl })
+    redis.on('error', () => {})
+  }
+  if (!redis) return null
+  redisPromise ??= redis.connect().catch(error => { redisPromise = undefined; throw error })
+  await redisPromise
+  const redisKey = `gym:rate:${name}:${key}`
+  const count = await redis.incr(redisKey)
+  if (count === 1) await redis.pExpire(redisKey, windowMs)
+  return { count, retryAfter: Math.ceil(windowMs / 1000) }
+}
+export function bucketLimit({ capacity, refillPerSecond, name = 'global' }) {
+  const windowMs = Math.max(1000, Math.ceil((capacity / refillPerSecond) * 1000))
+  return async (req, res, next) => {
     const now = Date.now(), key = req.ip || req.socket.remoteAddress || 'unknown'
+    try {
+      const shared = await sharedLimit(name, key, capacity, windowMs)
+      if (shared && shared.count > capacity) {
+        res.set('Retry-After', String(shared.retryAfter)).status(429).json({ error: 'Too many requests. Please try again shortly.' })
+        return
+      }
+      if (shared) return next()
+    } catch (error) {
+      if (prod) {
+        console.error('Rate limiter unavailable', error.code || error.message)
+        res.status(503).json({ code: 'RATE_LIMITER_UNAVAILABLE', error: 'Temporarily unavailable. Please try again shortly.' })
+        return
+      }
+    }
     let b = buckets.get(key)
     if (!b) b = { tokens: capacity, at: now }
     b.tokens = Math.min(capacity, b.tokens + ((now - b.at) / 1000) * refillPerSecond)
@@ -36,11 +67,12 @@ export function apiAccess(req, res, next) {
   if (prod && !serviceAuthorized)
     return res.status(403).json({ code: 'SERVICE_AUTH_REQUIRED', error: 'Service authorization required' })
   const allowed = lan && req.secure ? lan : origin
-  if (req.method !== 'GET' && (req.get('origin') !== allowed || !req.is('json'))) return res.sendStatus(403)
+  if (req.method !== 'GET' && (req.get('origin') !== allowed || !req.is(req.path === '/popup-upload' ? 'application/octet-stream' : 'json'))) return res.sendStatus(403)
   req.sid = digest(req.headers.cookie?.match(/(?:^|; )gym=([a-f0-9]{64})(?:;|$)/)?.[1] || '')
   next()
 }
 export function errors(e, req, res, next) {
+  if (e.type === 'entity.too.large') return res.status(413).json({error:'Upload exceeds size limit'})
   if (!e.codeHTTP && e.code !== '23505') console.error('Request failed', e.code)
   res
     .status(e.codeHTTP || (e.code === '23505' ? 409 : 400))

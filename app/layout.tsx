@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Algions Gym',
+  title: 'Gym Portal',
   description: 'Gym membership and attendance management',
   manifest: '/manifest.webmanifest',
 }

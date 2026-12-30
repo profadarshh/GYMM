@@ -20,16 +20,16 @@ services:
         value: 0.0.0.0
       - key: LAN_TEST_CHECKIN
         value: "false"
-      - key: GYM_NAME
-        value: Muscle Factory
       - key: ADMIN_NAME
         value: Shivam Mishra
       - key: SENDER_NAME
-        value: Muscle Factory
+        sync: false
       # Vercel's stable production origin, HTTPS with no trailing slash.
       - key: APP_URL
         sync: false
       - key: INTERNAL_API_SECRET
+        sync: false
+      - key: REDIS_URL
         sync: false
       # Neon (or another PostgreSQL provider) connection URI. Use port 5432;
       # DATABASE_CA_FILE is optional and only needed for a private/custom CA.
