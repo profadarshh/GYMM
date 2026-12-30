@@ -4,7 +4,7 @@ import { query } from '../database.mjs'
 import { check } from '../security.mjs'
 export const inbox = (id) =>
   query(
-    'select id,title,body,created_at,read_at from notifications where recipient_id=$1 order by created_at desc,id desc',
+    'select id,title,body,created_at,read_at,campaign_id,deleted_at,deleted_by from notifications where recipient_id=$1 order by created_at desc,id desc',
     id,
   )
 export async function job(q, id, title, body, channel = 'email', key = randomUUID(), extra = {}) {
@@ -36,6 +36,10 @@ export async function updatePreferences({ op, id, q, a, b, sid }) {
     )
     return
   }
+  if (op === 'deleteNotification') {
+    await q('update notifications set deleted_at=now(),deleted_by=$2 where id=$1 and recipient_id=$3 and deleted_at is null', id, a.id, a.id)
+    return
+  }
   if (op === 'push') {
     check(!b.token || firebase, 'Push notifications are disabled')
     await q('delete from devices where sid=$1', sid)
@@ -52,7 +56,7 @@ export async function updatePreferences({ op, id, q, a, b, sid }) {
     return
   }
 }
-export async function manageDelivery({ op, id, q, b, log }) {
+export async function manageDelivery({ op, id, q, b, log, a }) {
   if (op === 'ad') {
     check(b.title?.trim() && b.title.trim().length <= 120 && b.body?.trim() && b.body.trim().length <= 1000)
     const [active] = await q("select count(*)::int count from advertisements where active and (ends_at is null or ends_at>now())")
@@ -80,7 +84,7 @@ export async function manageDelivery({ op, id, q, b, log }) {
   if (op === 'editAnnouncement') {
     check(id && b.title?.trim() && b.body?.trim() && b.title.trim().length <= 120 && b.body.trim().length <= 2000)
     const [campaign] = await q(
-      'update campaigns set title=$2,body=$3,due=coalesce($4,due) where id=$1 returning *',
+      'update campaigns set title=$2,body=$3,due=coalesce($4,due),updated_at=now() where id=$1 and deleted_at is null returning *',
       id,
       b.title.trim(),
       b.body.trim(),
@@ -96,12 +100,9 @@ export async function manageDelivery({ op, id, q, b, log }) {
     check(id, 'Announcement not found', 404)
     const [campaign] = await q('select * from campaigns where id=$1', id)
     check(campaign, 'Announcement not found', 404)
-    await q("delete from delivery_jobs where payload->>'campaign_id'=$1", id)
-    if (campaign.target)
-      await q('delete from notifications where campaign_id=$1 or (campaign_id is null and recipient_id=$2 and title=$3 and body=$4 and created_at>= $5)', id, campaign.target, campaign.title, campaign.body, campaign.created_at)
-    else
-      await q('delete from notifications where campaign_id=$1 or (campaign_id is null and title=$2 and body=$3 and created_at>= $4)', id, campaign.title, campaign.body, campaign.created_at)
-    await q('delete from campaigns where id=$1', id)
+    await q("update delivery_jobs set status='Cancelled' where payload->>'campaign_id'=$1 and status in ('pending','Failed')", id)
+    await q('update notifications set deleted_at=now(),deleted_by=$2 where campaign_id=$1 and deleted_at is null', id, a.id)
+    await q('update campaigns set deleted_at=now(),deleted_by=$2,updated_at=now() where id=$1', id, a.id)
     await log(id)
     return
   }
@@ -113,7 +114,7 @@ export async function manageDelivery({ op, id, q, b, log }) {
       )
     check(b.title?.trim() && b.body?.trim())
     await q(
-      'insert into campaigns(target,title,body,due) values($1,$2,$3,coalesce($4,now()))',
+      'insert into campaigns(target,title,body,due,created_at) values($1,$2,$3,coalesce($4,now()),now())',
       id,
       b.title,
       b.body,

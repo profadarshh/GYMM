@@ -40,8 +40,8 @@ function hydrate(data) {
     radius:data.gym.radius_m,qr:data.qr?.payload,qrDate:data.qr?.created_at?.slice(0,10)||today,
     plans,members:data.members.map(m=>({...m,backendId:m.id,id:numberId(memberIds,m.id,1001),pic:-1,plan:m.plan_id?numberId(planIds,m.plan_id,1):0,end:m.expires_on||'1970-01-01',joined:(m.created_at||today).slice(0,10),pending:m.status==='pending'})),
     visits:data.visits.map(v=>({...v,mid:numberId(memberIds,v.member_id,1001),date:v.gym_date,at:localStamp(v.checked_in_at).slice(11),method:v.method==='qr'?'QR':'Manual'})),
-    inbox:data.notes.map(n=>({...n,when:localStamp(n.created_at),sent:localStamp(n.created_at),type:'Bell',read:!!n.read_at,mine:true})),
-    messages:[], deliveries:(data.jobs||[]).map(j=>({...j,mid:numberId(memberIds,j.target,1001)})),
+    inbox:data.notes.map(n=>({...n,when:localStamp(n.created_at),sent:localStamp(n.created_at),type:'Bell',read:!!n.read_at||!!n.deleted_at,mine:true})),
+    messages:[], campaigns:data.campaigns||[], advertisements:data.advertisements||[], deliveries:(data.jobs||[]).map(j=>({...j,mid:numberId(memberIds,j.target,1001)})),
     logs:(data.logs||[]).map(l=>[l.operation,l.actor||'System',localStamp(l.created_at)])}
   db.messages=db.inbox
 }
@@ -129,16 +129,16 @@ startCam = async function() {
 }
 async function togglePush() {if(live.deviceEnabled){await mutate('push',{token:''},'Notifications disabled');return}if(!live.firebase||!live.vapid)throw Error('Push notifications are not configured for this gym.');const token=await window.algionsPushToken(live.firebase,live.vapid);await mutate('push',{token},'Notifications enabled')}
 function messagesPage() {
-  const notes=db.inbox.filter(n=>ui.tab!=='unread'||!n.read)
-  return title('Notifications','',owner()?btn('create','Create message','Plus'):'')+'<div class="toolbar">'+tabs([['all','All'],['unread','Unread ('+db.inbox.filter(n=>!n.read).length+')']],ui.tab||'all','tab')+btn('read','Mark all read','Check','btn outline')+'</div>'+panel('Inbox',notes.map(n=>row('notice:'+n.id,n.type,n.title,n.body,tag(n.read?'Read':'Unread'))).join('')||empty('No notifications'))+(owner()?panel('Delivery history',db.deliveries.map((j,i)=>row(j.status==='Failed'?'retry:'+i:'delivery','Mail',j.title||'Notification',j.channel,tag(j.status))).join('')||empty('No deliveries'),'','gapTop'):'')
+  const active=db.inbox.filter(n=>!n.deleted_at&&n.when.slice(0,10)===today&&(ui.tab!=='unread'||!n.read)),history=db.inbox.filter(n=>n.deleted_at||n.when.slice(0,10)!==today),campaigns=(db.campaigns||[]),noteRow=n=>row('notice:'+n.id,n.type,n.title,n.body,tag(n.read?'Read':'Unread')),campaignRow=c=>row('campaign:'+c.id,'Megaphone',c.title,c.sent?'Sent':'Scheduled',tag(c.deleted_at?'Deleted':'Announcement'))
+  return title('Notifications','',owner()?btn('create','Create message','Plus'):'')+'<div class="toolbar">'+tabs([['all','All'],['unread','Unread ('+db.inbox.filter(n=>!n.read&&!n.deleted_at).length+')']],ui.tab||'all','tab')+btn('read','Mark all read','Check','btn outline')+'</div>'+panel('Today',active.map(noteRow).join('')||empty('No notifications today'))+panel('History',history.map(noteRow).join('')||empty('No notification history'),'','gapTop')+(owner()?panel('Announcements',campaigns.map(campaignRow).join('')||empty('No announcements'),'','gapTop')+panel('Delivery history',db.deliveries.map((j,i)=>row(j.status==='Failed'?'retry:'+i:'delivery','Mail',j.title||'Notification',j.channel,tag(j.status))).join('')||empty('No deliveries'),'','gapTop'):'')
 }
 inbox=messagesPage
-composer = function(kind,d={}) {sheet(kind,form('compose:'+kind,field('Title','title',d.title||'','text','required maxlength="120"')+'<label><span>Message</span><textarea name="body" required maxlength="1000">'+esc(d.body||'')+'</textarea></label>'+select('Audience','aud',[['all','All members'],...db.members.map(m=>[m.id,m.name])],d.aud||'all'),'Preview'))}
+composer = function(kind,d={}) {sheet(kind,form('compose:'+kind,'<input type="hidden" name="recordId" value="'+esc(d.id||'')+'">'+field('Title','title',d.title||'','text','required maxlength="120"')+'<label><span>Message</span><textarea name="body" required maxlength="1000">'+esc(d.body||'')+'</textarea></label>'+select('Audience','aud',[['all','All members'],...db.members.map(m=>[m.id,m.name])],d.aud||'all'),'Preview'))}
 act = async function(action) {
   if(requestBusy)return
   const [a,id='']=action.split(':'),m=member(id)
   try {
-    const postActions=['logout','refresh','replaceYes','generate','retry','read','notice','publish','request','push','statusYes','inviteYes','qrfile','file','camera','location','mapSave']
+    const postActions=['logout','refresh','replaceYes','generate','retry','read','notice','deleteNotice','publish','request','push','statusYes','inviteYes','qrfile','file','camera','location','mapSave','campaign','editCampaign','deleteCampaign','deleteCampaignYes']
     if(postActions.includes(a))requestBusy=true
     if(a==='switch'||a==='simulate'||a==='scanconfirm'||a==='reset'||a==='resetYes'||a==='restore')throw Error('This action is not available on a live account.')
     if(a==='logout'){await request('logout',{});live=null;memberIds.clear();planIds.clear();db=emptyState();go('login');return}
@@ -149,10 +149,15 @@ act = async function(action) {
     if(a==='qrfile'){await download('qr/'+id,'gym-qr.'+id);return}
     if(a==='file'){await request('export',{format:id.toUpperCase(),type:ui.report});originalAct(action);return}
     if(a==='read'){await mutate('read',{},'Marked all as read');return}
-    if(a==='notice'){const n=db.inbox.find(n=>n.id===id);await request('read',{id});await refresh();render();sheet(n.title,'<div class="reading"><p>'+esc(n.body)+'</p><small>'+when(n.when)+'</small></div>');return}
+    if(a==='notice'){const n=db.inbox.find(n=>n.id===id);if(!n)return;await request('read',{id});await refresh();render();sheet(n.title,'<div class="reading"><p>'+esc(n.body)+'</p><small>'+when(n.when)+'</small></div><div class="pair gapTop">'+(n.deleted_at?tag('In history'):btn('deleteNotice:'+id,'Delete notification','Trash2','btn outline'))+'</div>');return}
+    if(a==='deleteNotice'){await mutate('deleteNotification',{id},'Notification moved to history');return}
+    if(a==='campaign'){const c=db.campaigns.find(c=>c.id===id);if(!c)return;sheet(c.title,'<div class="reading"><p>'+esc(c.body)+'</p><small>'+esc(c.sent?'Sent':'Scheduled')+'</small></div><div class="pair gapTop">'+(c.deleted_at?tag('In history'):btn('editCampaign:'+id,'Edit','Pencil','btn outline')+btn('deleteCampaign:'+id,'Delete','Trash2','btn outline'))+'</div>');return}
+    if(a==='editCampaign'){const c=db.campaigns.find(c=>c.id===id);if(c)composer('Announcement',{...c,id:c.id,aud:c.target||'all'});return}
+    if(a==='deleteCampaign'){confirmSheet('Delete announcement?','It will leave the notification history for the owner and members.','deleteCampaignYes:'+id,'Delete');return}
+    if(a==='deleteCampaignYes'){await mutate('deleteAnnouncement',{id},'Announcement moved to history');return}
     if(a==='retry'){await mutate('retry',{id:db.deliveries[id].id},'Retry queued');return}
     if(a==='delivery'){go('notifications');return}
-    if(a==='publish'){const d=ui.draft;if(!d)return;const target=d.aud==='all'?null:member(d.aud)?.backendId;await mutate(d.kind==='Advertisement'?'ad':'announce',{title:d.title,body:d.body,id:d.kind==='Advertisement'?undefined:target,target},d.kind==='Advertisement'?'Advertisement saved':'Announcement queued');return}
+    if(a==='publish'){const d=ui.draft;if(!d)return;const target=d.aud==='all'?null:member(d.aud)?.backendId;if(d.kind==='Announcement'&&d.id){await mutate('editAnnouncement',{id:d.id,title:d.title,body:d.body},'Announcement updated');return}await mutate(d.kind==='Advertisement'?'ad':'announce',{title:d.title,body:d.body,id:d.kind==='Advertisement'?undefined:target,target},d.kind==='Advertisement'?'Advertisement saved':'Announcement queued');return}
     if(a==='request'){await mutate('renewalRequest',{},'Renewal request sent');return}
     if(a==='push'){await togglePush();return}
     if(a==='camera'){await startCam();return}
@@ -173,7 +178,7 @@ submit = async function(f) {
   const [a,id='']=f.dataset.f.split(':'),d=Object.fromEntries(new FormData(f)),m=member(id)
   const error=f.querySelector('.error');if(error)error.textContent=''
   if(['filter','range'].includes(a))return originalSubmit(f)
-  if(a==='compose'){ui.draft={...d,kind:id};sheet('Preview '+id.toLowerCase(),'<div class="reading"><h3>'+esc(d.title)+'</h3><p>'+esc(d.body)+'</p></div><div class="pair gapTop">'+btn('draft','Edit','Pencil','btn outline')+btn('publish','Publish','Send')+'</div>');return}
+  if(a==='compose'){ui.draft={...d,kind:id,id:d.recordId||''};sheet('Preview '+id.toLowerCase(),'<div class="reading"><h3>'+esc(d.title)+'</h3><p>'+esc(d.body)+'</p></div><div class="pair gapTop">'+btn('draft','Edit','Pencil','btn outline')+btn('publish',d.recordId?'Save changes':'Publish','Send')+'</div>');return}
   requestBusy=true
   const button=f.querySelector('button:not([type]),button[type=submit]');if(button)button.disabled=true
   try {
