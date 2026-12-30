@@ -11,7 +11,6 @@ dist
 frontend/dist
 backend
 migrations
-scripts
 tests
 node_modules
 *.pem
