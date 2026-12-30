@@ -21,6 +21,7 @@ app.use(
       directives: {
         ...(!prod ? { 'upgrade-insecure-requests': null } : {}),
         'connect-src': ["'self'", 'https://*.googleapis.com'],
+        'script-src': ["'self'", "'unsafe-inline'", ...(!prod ? ["'unsafe-eval'"] : [])],
         'worker-src': ["'self'", 'blob:'],
         'img-src': ["'self'", 'data:', 'https://tile.openstreetmap.org'],
       },

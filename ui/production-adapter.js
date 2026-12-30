@@ -1,0 +1,189 @@
+/* Runs inside the reference's closure. Backend state is never saved to localStorage. */
+function emptyState() {
+  let preferences = {}
+  try { preferences = JSON.parse(localStorage.getItem('algions-preferences') || '{}') } catch {}
+  return { gym: 'Algions Gym', owner: {}, members: [], plans: [], visits: [], role: 'guest',
+    dark: !!preferences.dark, accent: preferences.accent || 'iron', still: !!preferences.still,
+    alerts: preferences.alerts !== false, logs: [], inbox: [], messages: [], deliveries: [], radius: 120 }
+}
+let live, requestBusy = false, setupToken = '', activation = false
+const memberIds = new Map(), planIds = new Map()
+function numberId(map, id, first) { if (!map.has(id)) map.set(id, first + map.size); return map.get(id) }
+function localStamp(value) {
+  if (!value) return today+'T00:00'
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(value)).map(p=>[p.type,p.value]))
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`
+}
+save = function () {
+  try { localStorage.setItem('algions-preferences', JSON.stringify({dark:db.dark,accent:db.accent,still:db.still,alerts:db.alerts})) } catch {}
+}
+async function request(path, body) {
+  const response = await fetch('/api/'+path, {method:body===undefined?'GET':'POST',credentials:'same-origin',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(30000)})
+  const data = await response.json().catch(()=>({}))
+  if (!response.ok) {
+    if (response.status===401 && !path.startsWith('auth/')) { db.role='guest'; page='login'; render(); history.replaceState({},'', '/login') }
+    throw new Error(data.error || `Request failed (${response.status}). Please try again.`)
+  }
+  return data
+}
+function hydrate(data) {
+  live = data
+  if (data.a.role==='member' && !memberIds.size) memberIds.set(data.a.id,1001)
+  const rawPlans = [...(data.plans || [])]
+  for (const m of data.members) if (m.plan_id && !rawPlans.some(p=>p.id===m.plan_id)) {
+    const h=data.history.find(h=>h.plan_id===m.plan_id)
+    rawPlans.push({id:m.plan_id,name:m.plan,price_paise:h?.price_paise||0,months:0,duration_days:0})
+  }
+  const plans=rawPlans.map(p=>({...p,backendId:p.id,id:numberId(planIds,p.id,1),months:p.months||0,days:p.duration_days,price:p.price_paise/100}))
+  plans.push({id:0,name:'No plan assigned',months:0,days:0,price:0,archived:true})
+  db={...db,gym:data.gym.name,role:data.a.role==='admin'?'owner':'member',owner:{...data.a,pic:-1},
+    radius:data.gym.radius_m,qr:data.qr?.payload,qrDate:data.qr?.created_at?.slice(0,10)||today,
+    plans,members:data.members.map(m=>({...m,backendId:m.id,id:numberId(memberIds,m.id,1001),pic:-1,plan:m.plan_id?numberId(planIds,m.plan_id,1):0,end:m.expires_on||'1970-01-01',joined:(m.created_at||today).slice(0,10),pending:m.status==='pending'})),
+    visits:data.visits.map(v=>({...v,mid:numberId(memberIds,v.member_id,1001),date:v.gym_date,at:localStamp(v.checked_in_at).slice(11),method:v.method==='qr'?'QR':'Manual'})),
+    inbox:data.notes.map(n=>({...n,when:localStamp(n.created_at),sent:localStamp(n.created_at),type:'Bell',read:!!n.read_at,mine:true})),
+    messages:[], deliveries:(data.jobs||[]).map(j=>({...j,mid:numberId(memberIds,j.target,1001)})),
+    logs:(data.logs||[]).map(l=>[l.operation,l.actor||'System',localStamp(l.created_at)])}
+  db.messages=db.inbox
+}
+async function refresh() { hydrate(await request('state')); }
+async function mutate(path, body, message) { await request(path,body); await refresh(); finish(message) }
+function settingsBody(changes={}) {
+  const g=live.gym
+  return {name:g.name,address:g.address||'',contact:g.contact||'',lat:g.latitude??'',lon:g.longitude??'',radius:g.radius_m,accuracy:g.accuracy,reminders:g.reminders,...changes}
+}
+const originalGo=go, originalRender=render, originalLogin=login, originalAct=act, originalSubmit=submit, originalShell=shell, originalSettings=settings, originalMemberHome=memberHome
+go = function(p,opts={},fromBack=false) {
+  originalGo(p,opts,fromBack)
+  const url=page==='login'?'/login':`/${owner()?'owner':'member'}${page==='home'?'':'/'+page}`
+  history.replaceState(history.state,'',url)
+}
+render = function() { originalRender(); if(page!=='login') document.title=(pages[page]?.[0]||'Gym')+' · '+db.gym }
+login = function() {
+  return originalLogin().replace(/value="GymDemo"/g,'value=""').replace(/value="(?:owner|isha|member)@example.com"/g,'value=""').replaceAll('autocomplete="off"','autocomplete="on"').replace('Demo details are prefilled','Use your registered account credentials.')
+}
+shell = function() {
+  return originalShell().replace(/<button[^>]*data-a="switch"[\s\S]*?<\/button>/,'').replace('Account and demo views','Account')
+}
+account = function() { sheet('Account',row('go:profile',person(),person().name,'View profile')+row('go:settings','Settings','Settings')+row('logout','LogOut','Sign out')) }
+more = function() { return title('More')+panel('Account',row('account',person(),person().name,owner()?'Gym owner':'Member')+navList().filter(p=>!['home','members','attendance','qr','membership','scan'].includes(p)).map(p=>row('go:'+p,pages[p][1],pages[p][0])).join('')+row('logout','LogOut','Sign out')) }
+settings = function() {
+  return originalSettings().replace('Demo settings','Account settings').replace(/<button[^>]*data-a="reset"[\s\S]*?<\/button>/,'').replace('Changes stay in this browser. Sign-in, messages and location checks are simulated.','Appearance preferences apply to this browser. Account and gym changes are saved securely.')+
+    panel('Notifications',row('push','Bell','Browser notifications',live.deviceEnabled?'Enabled on this device':'Enable alerts on this device',btn('push',live.deviceEnabled?'Disable':'Enable','','btn small')),'','gapTop')
+}
+memberHome = function() { return originalMemberHome()+(live.ads||[]).map(a=>panel(esc(a.title),'<p>'+esc(a.body)+'</p>','','gapTop')).join('') }
+const originalAvatar=avatar
+avatar = function(m) { return originalAvatar(m||{id:0,name:'Member',pic:-1}) }
+const originalBadge=badge
+// Account restrictions remain enforced by the API; display the actual status.
+function accountBadge(m) { return m.status==='active'?originalBadge(m):tag(m.status==='pending'?'Pending':m.status,'warn') }
+memberForm = function(id) {
+  const m=member(id)||{}, options=db.plans.filter(p=>p.backendId&&!p.archived).map(p=>[p.id,p.name])
+  sheet(id?'Edit member':'Add member',form('member:'+id,field('Full name','name',m.name,'text','required maxlength="80"')+field('Email address','email',m.email,'email',id?'required readonly':'required')+field('Phone','phone',m.phone,'tel','required')+(id?'':select('Membership plan','plan',options,m.plan)+field('Start date','start',today,'date'))+field('Notes','notes',m.notes||'','text','maxlength="1000"'),id?'Save changes':'Add member'))
+}
+memberSheet = function(id) {
+  const m=member(id); if(!m) throw Error('Member no longer available. Refresh the list.')
+  sheet('Member details','<div class="identity">'+avatar(m)+'<h2>'+esc(m.name)+'</h2><small>'+esc(m.code||'')+'</small>'+accountBadge(m)+'</div>'+kv('Email',m.email)+kv('Phone',m.phone||'Not added')+kv('Plan',plan(m.plan).name)+kv('Expiry',m.plan?full(m.end):'No plan assigned')+'<div class="pair gapTop">'+btn('edit:'+id,'Edit','Pencil','btn outline')+btn('renew:'+id,'Renew','Repeat2')+'</div>'+row('check:'+id,'UserRoundCheck','Check in')+row('history:'+id,'History','Visit history')+row('invite:'+id,'Mail','Send account invitation')+row('status:'+id,'UserRound',m.status==='suspended'?'Activate account':'Suspend account'))
+}
+renewForm = function(id) { const m=member(id); ui.renewID=id;sheet('Renew membership',form('renew:'+id,select('Choose a plan','renewPlan',db.plans.filter(p=>p.backendId&&!p.archived).map(p=>[p.id,p.name]),m.plan)+'<div id="estimate">'+estimate(m,m.plan)+'</div>','Confirm renewal')) }
+estimate = function(m,id) {const p=plan(id);return kv('Duration',p.months?p.months+' months':p.days+' days')+kv('Amount',money(p.price))+'<p class="hint">Remaining membership validity is preserved. The server confirms the final expiry date.</p>'}
+planForm = function(id) { const p=plan(id)||{};sheet(id?'Edit plan':'New plan',form('plan:'+id,field('Plan name','name',p.name,'text','required maxlength="80"')+field('Duration','duration',p.months||p.days||1,'number','required min="1" max="3650"')+select('Unit','unit',[['Months','Months'],['Days','Days']],p.months?'Months':'Days')+field('Price (₹)','price',p.price??0,'number','required min="0" step="0.01"'),'Save plan')) }
+planList = function() { const plans=db.plans.filter(p=>p.backendId&&!p.archived);return title('Plans',plans.length+' membership options',btn('plan','New plan','Plus'))+'<div class="planGrid">'+plans.map(p=>'<section class="card package"><div class="packInfo"><div class="duration">'+(p.months||p.days)+'<small>'+(p.months?'months':'days')+'</small></div><div class="grow"><h2>'+esc(p.name)+'</h2><strong>'+money(p.price)+'</strong></div>'+ib('plan:'+p.id,'Pencil','Edit '+p.name)+'</div>'+btn('byplan:'+p.id,icon('UsersRound',17)+db.members.filter(m=>m.plan===p.id).length+' members'+icon('ChevronRight',17),'','packLink')+'</section>').join('')+'</div>' }
+checkSheet = function(id) { if(!id)return sheet('Manual check-in',search('checksearch','Find a member')+'<div id="options">'+checkOptions()+'</div>');const m=member(id);sheet('Manual check-in','<div class="miniuser">'+avatar(m)+'<h3>'+esc(m.name)+'</h3></div>'+form('check:'+id,'<p>Records attendance for today at the current time.</p>'+field('Reason','reason','','text','required maxlength="500"'),'Confirm check-in')) }
+qrValue = function() { if(!live.qr?.payload)throw Error('Generate a gym QR code first.');return live.qr.payload }
+const referenceQRPage=qrPage
+qrPage = function() { return live.qr?.payload?referenceQRPage():title('QR code','Gym check-in')+panel('No active QR code','<p>Generate a code for members to check in.</p>'+btn('generate','Generate QR code','QrCode','btn gapTop')) }
+qrSvg = function() { return live.svg||'' }
+profile = function() { const m=person();return title('Profile','',btn('editprofile','Edit profile','Pencil'))+panel('Account','<div class="identity">'+avatar(m)+'<h2>'+esc(m.name)+'</h2></div>'+kv('Email',m.email)+kv('Phone',m.phone||'Not added')+row('password','LockKeyhole','Change password')+row('logout','LogOut','Sign out'),'','compact') }
+membership = function() {const m=me(),p=plan(m.plan);return title('My membership')+'<div class="memberPass"><div class="cardFace">'+brand()+'<div class="idOwner">'+avatar(m)+'<div class="grow"><h2>'+esc(m.name)+'</h2><small>'+esc(m.code||'')+'</small></div></div><div class="passDetails"><div class="grow"><small>Plan</small><strong>'+esc(p.name)+'</strong></div><div><small>Valid until</small><strong>'+(m.plan?full(m.end):'Not assigned')+'</strong></div></div></div>'+panel('Plan details',kv('Member since',full(m.joined))+kv('Plan price',money(p.price))+btn('request','Request renewal','Repeat2','btn wide gapTop'),accountBadge(m),'details')+'</div>'}
+function setupForm() {sheet(activation?'Activate account':'Set your password',form('setup',(activation?field('Temporary password','temp','','password','required autocomplete="one-time-code"'):'')+field('New password','password','','password','required minlength="10" maxlength="200" autocomplete="new-password"'),'Save password'))}
+async function download(path,name) {
+  const r=await fetch('/api/'+path,{credentials:'same-origin'});if(!r.ok)throw Error('Download failed. Please sign in and try again.')
+  const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
+scanner = function() {return title('Scan to check in')+'<section class="card compact qrpanel"><div class="scanner">'+icon('ScanLine',92)+'</div><h2>'+esc(db.gym)+'</h2><p>Scan the gym QR code. An active membership and verified location are required.</p><div class="stack">'+btn('camera','Use camera','Camera')+form('scan-code',field('QR code value','payload','','text','required minlength="16" maxlength="256"'),'Verify code and location')+'</div></section>'}
+async function checkIn(payload) {
+  const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}))
+  await mutate('scan',{payload,lat:position.coords.latitude,lon:position.coords.longitude,accuracy:position.coords.accuracy,time:Date.now()},'Check-in confirmed');go('home')
+}
+startCam = async function() {
+  if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera requires HTTPS and permission.')
+  if(!window.BarcodeDetector)throw Error('QR scanning is not supported in this browser. Scan with your phone camera and enter the code value below.')
+  sheet('Scan gym code','<video id="live-camera" playsinline muted style="width:100%;border-radius:var(--r)"></video><p class="hint">Point your camera at the gym QR code.</p>')
+  cam=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})
+  const video=$('#live-camera');if(!video){cam.getTracks().forEach(t=>t.stop());cam=null;return}video.srcObject=cam;await video.play()
+  const detector=new BarcodeDetector({formats:['qr_code']})
+  const frame=async()=>{if(!cam||!video.isConnected)return;try{const codes=await detector.detect(video);if(codes[0]){closeSheet();await checkIn(codes[0].rawValue);return}setTimeout(frame,150)}catch(error){closeSheet();notify(error.message||'Unable to scan QR code.')}};frame()
+}
+async function togglePush() {if(live.deviceEnabled){await mutate('push',{token:''},'Notifications disabled');return}if(!live.firebase||!live.vapid)throw Error('Push notifications are not configured for this gym.');const token=await window.algionsPushToken(live.firebase,live.vapid);await mutate('push',{token},'Notifications enabled')}
+function messagesPage() {
+  const notes=db.inbox.filter(n=>ui.tab!=='unread'||!n.read)
+  return title('Notifications','',owner()?btn('create','Create message','Plus'):'')+'<div class="toolbar">'+tabs([['all','All'],['unread','Unread ('+db.inbox.filter(n=>!n.read).length+')']],ui.tab||'all','tab')+btn('read','Mark all read','Check','btn outline')+'</div>'+panel('Inbox',notes.map(n=>row('notice:'+n.id,n.type,n.title,n.body,tag(n.read?'Read':'Unread'))).join('')||empty('No notifications'))+(owner()?panel('Delivery history',db.deliveries.map((j,i)=>row(j.status==='Failed'?'retry:'+i:'delivery','Mail',j.title||'Notification',j.channel,tag(j.status))).join('')||empty('No deliveries'),'','gapTop'):'')
+}
+inbox=messagesPage
+composer = function(kind,d={}) {sheet(kind,form('compose:'+kind,field('Title','title',d.title||'','text','required maxlength="120"')+'<label><span>Message</span><textarea name="body" required maxlength="1000">'+esc(d.body||'')+'</textarea></label>'+select('Audience','aud',[['all','All members'],...db.members.map(m=>[m.id,m.name])],d.aud||'all'),'Preview'))}
+act = async function(action) {
+  if(requestBusy)return
+  const [a,id='']=action.split(':'),m=member(id)
+  try {
+    const postActions=['logout','refresh','replaceYes','generate','retry','read','notice','publish','request','push','statusYes','inviteYes','qrfile','file','camera']
+    if(postActions.includes(a))requestBusy=true
+    if(a==='switch'||a==='simulate'||a==='scanconfirm'||a==='reset'||a==='resetYes'||a==='restore')throw Error('This action is not available on a live account.')
+    if(a==='logout'){await request('logout',{});live=null;memberIds.clear();planIds.clear();db=emptyState();go('login');return}
+    if(a==='refresh'){await refresh();finish('Refreshed');return}
+    if(a==='forgot'){sheet('Recover access',form('forgot',field('Email address','email','','email','required'),'Send recovery email'));return}
+    if(a==='replace'){confirmSheet('Replace QR code?','The current code will stop working. Display the new code after replacement.','replaceYes','Replace');return}
+    if(a==='replaceYes'||a==='generate'){await mutate(a==='generate'?'generate':'replace',{},'QR code ready');return}
+    if(a==='qrfile'){await download('qr/'+id,'gym-qr.'+id);return}
+    if(a==='file'){await request('export',{format:id.toUpperCase(),type:ui.report});originalAct(action);return}
+    if(a==='read'){await mutate('read',{},'Marked all as read');return}
+    if(a==='notice'){const n=db.inbox.find(n=>n.id===id);await request('read',{id});await refresh();render();sheet(n.title,'<div class="reading"><p>'+esc(n.body)+'</p><small>'+when(n.when)+'</small></div>');return}
+    if(a==='retry'){await mutate('retry',{id:db.deliveries[id].id},'Retry queued');return}
+    if(a==='delivery'){go('notifications');return}
+    if(a==='publish'){const d=ui.draft;if(!d)return;const target=d.aud==='all'?null:member(d.aud)?.backendId;await mutate(d.kind==='Advertisement'?'ad':'announce',{title:d.title,body:d.body,id:d.kind==='Advertisement'?undefined:target,target},d.kind==='Advertisement'?'Advertisement saved':'Announcement queued');return}
+    if(a==='request'){await mutate('renewalRequest',{},'Renewal request sent');return}
+    if(a==='push'){await togglePush();return}
+    if(a==='camera'){await startCam();return}
+    if(a==='correct'){const v=db.visits.find(v=>v.id===id);sheet('Edit check-in',form('correct:'+id,field('Time','at',v.at,'time')+field('Reason','reason','','text','required'),'Save changes'));return}
+    if(a==='radius'||a==='gym'){const g=live.gym;sheet('Gym settings',form('gym',field('Gym name','name',g.name)+field('Address','address',g.address||'','text','')+field('Contact','contact',g.contact||'','text','')+field('Latitude','lat',g.latitude??'','number','step="any"')+field('Longitude','lon',g.longitude??'','number','step="any"')+field('Radius (metres)','radius',g.radius_m,'number','required min="10" max="2000"')+field('Maximum GPS error (metres)','accuracy',g.accuracy,'number','required min="1" max="500"')+field('Reminder days','reminders',g.reminders),'Save settings'));return}
+    if(a==='editprofile'){sheet('Edit profile',form('profile',field('Name','name',live.a.name)+field('Phone','phone',live.a.phone||'','tel','required'),'Save profile'));return}
+    if(a==='password'){sheet('Change password',form('password',field('Current password','current','','password')+field('New password','password','','password','required minlength="10" maxlength="200"'),'Save password'));return}
+    if(a==='status'||a==='invite'){confirmSheet(a==='invite'?'Send account invitation?':'Change account status?',a==='invite'?'An account email will be sent to this member.':'This changes access and revokes existing sessions.',(a==='invite'?'inviteYes:':'statusYes:')+id,'Confirm');return}
+    if(a==='statusYes'||a==='inviteYes'){await mutate(a==='statusYes'?'status':'invite',{id:m.backendId,...(a==='statusYes'?{status:m.status==='suspended'?'active':'suspended'}:{})},'Account updated');return}
+    return originalAct(action)
+  } catch(error) {notify(error.message||'Unable to complete this action.')} finally {requestBusy=false}
+}
+submit = async function(f) {
+  if(requestBusy)return
+  const [a,id='']=f.dataset.f.split(':'),d=Object.fromEntries(new FormData(f)),m=member(id)
+  const error=f.querySelector('.error');if(error)error.textContent=''
+  if(['filter','range'].includes(a))return originalSubmit(f)
+  if(a==='compose'){ui.draft={...d,kind:id};sheet('Preview '+id.toLowerCase(),'<div class="reading"><h3>'+esc(d.title)+'</h3><p>'+esc(d.body)+'</p></div><div class="pair gapTop">'+btn('draft','Edit','Pencil','btn outline')+btn('publish','Publish','Send')+'</div>');return}
+  requestBusy=true
+  const button=f.querySelector('button:not([type]),button[type=submit]');if(button)button.disabled=true
+  try {
+    if(a==='login'){const result=await request('auth/login',{role:loginRole==='owner'?'admin':'member',email:d.email.trim(),password:d.password,remember:!!d.remember});if(result.activation){setupToken=result.activation;activation=true;setupForm();return}await refresh();go('home');return}
+    if(a==='forgot'){await request('auth/forgot',{email:d.email.trim()});closeSheet();notify('If the account exists, recovery instructions have been sent.');return}
+    if(a==='setup'){await request('auth/setup',{token:setupToken,password:d.password,temp:d.temp});setupToken='';closeSheet();go('login');notify('Password saved. Sign in to continue.');return}
+    if(a==='member'){await mutate(m?'edit':'create',{id:m?.backendId,name:d.name.trim(),email:d.email.trim(),phone:d.phone.trim(),notes:d.notes,plan:plan(d.plan)?.backendId,start:d.start},m?'Member saved':'Member added and invitation queued');return}
+    if(a==='renew'){await mutate('renew',{id:m.backendId,plan:plan(d.renewPlan)?.backendId},'Membership renewed');return}
+    if(a==='plan'){await mutate('plan',{id:plan(id)?.backendId,name:d.name,duration:+d.duration,price:+d.price,unit:d.unit},'Plan saved');return}
+    if(a==='check'){await mutate('manual',{id:m.backendId,reason:d.reason},'Attendance recorded');return}
+    if(a==='correct'){await mutate('correct',{id,time:d.at,reason:d.reason},'Check-in updated');return}
+    if(a==='gym'){await mutate('settings',settingsBody(d),'Gym settings saved');return}
+    if(a==='profile'){await mutate('profile',{name:d.name,phone:d.phone},'Profile saved');return}
+    if(a==='password'){await request('password',{current:d.current,password:d.password});db.role='guest';go('login');notify('Password updated. Sign in again.');return}
+    if(a==='scan-code'){await checkIn(d.payload.trim());return}
+    throw Error('This form is unavailable.')
+  } catch(cause){if(error?.isConnected)error.textContent=cause.message||'Unable to save.';else notify(cause.message||'Unable to save.')} finally {requestBusy=false;if(button?.isConnected)button.disabled=false}
+}
+// Remove residual demo text/IDs without changing the reference layout or assets.
+const baseRender=render
+render=function(){baseRender();if(page!=='login'){for(const node of app.querySelectorAll('small')){const match=node.textContent.match(/^AG-(\d+)/);if(match){const m=member(match[1]);if(m?.code)node.textContent=node.textContent.replace(match[0],m.code)}}}}
+async function boot() {
+  const hash=location.hash.match(/^#(activation|reset)=(.+)$/)
+  if(hash){setupToken=decodeURIComponent(hash[2]);activation=hash[1]==='activation';history.replaceState({},'', '/login')}
+  try { await refresh();const slug=location.pathname.split('/')[2];page=slug&&[...navList(),'profile','more'].includes(slug)?slug:'home';go(page) }
+  catch(error){db.role='guest';page='login';render();if(!/Sign in again/.test(error.message))notify(error.message)}
+  if(hash)setupForm();else intro()
+}
+boot()

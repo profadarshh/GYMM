@@ -8,5 +8,5 @@ export const metadata: Metadata = {
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}</body></html>
+  return <html lang="en" suppressHydrationWarning><head><meta name="theme-color" content="#0c0d0d" /></head><body>{children}</body></html>
 }

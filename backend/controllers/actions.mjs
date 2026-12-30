@@ -16,7 +16,7 @@ export async function action(req, res) {
       admin = a.role === 'admin'
     const log = (target, before, after) => audit(q, a.id, op, target, before, after, b.reason)
     const context = { q, a, admin, log, b, id, op, sid: req.sid }
-    if (['logout', 'password'].includes(op)) return updateAccount(context)
+    if (['logout', 'password', 'profile', 'renewalRequest'].includes(op)) return updateAccount(context)
     if (['push', 'read'].includes(op)) return updatePreferences(context)
     check(admin || op === 'scan', 'Owner only', 403)
     if (['announce', 'retry', 'ad', 'archiveAd', 'editAnnouncement', 'deleteAnnouncement'].includes(op)) return manageDelivery(context)

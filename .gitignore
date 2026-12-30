@@ -9,6 +9,8 @@ data/
 artifacts*.png
 dist/
 .next/
+/public/gym-runtime.js
+/public/reference-licenses.txt
 .gym-lan/
 secrets/
 *firebase-adminsdk*.json

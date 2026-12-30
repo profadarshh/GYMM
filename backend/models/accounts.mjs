@@ -119,6 +119,21 @@ export async function authenticate(q, { email, password, role, remember, token, 
   return { session: key }
 }
 export async function updateAccount({ q, op, a, b, sid, log }) {
+  if (op === 'profile') {
+    check(typeof b.name === 'string' && b.name.trim().length > 0 && b.name.trim().length <= 80 && /^\+?[\d -]{7,20}$/.test(b.phone), 'Enter a name and valid phone number')
+    await q('update accounts set name=$1,phone=$2 where id=$3', b.name.trim(), b.phone, a.id)
+    await log(a.id)
+    return
+  }
+  if (op === 'renewalRequest') {
+    check(a.role === 'member', 'Members only', 403)
+    const [recent] = await q("select 1 from audit_events where actor_id=$1 and operation='renewalRequest' and created_at>now()-interval '24 hours' limit 1", a.id)
+    check(!recent, 'Your renewal request has already been sent. Please contact the gym owner.', 409)
+    const owners = await q("select id from accounts where role='admin' and status='active'")
+    for (const owner of owners) await notify(q, owner.id, 'Renewal requested', a.name + ' has requested a membership renewal.', false)
+    await log(a.id)
+    return
+  }
   if (op === 'logout') {
     await q('delete from sessions where token_hash=$1', sid)
     await log(a.id)
