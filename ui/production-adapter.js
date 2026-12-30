@@ -59,7 +59,8 @@ async function forgotSheet() {
   sheet('Recover access',form('forgot',field('Email address','email','','email','required')+'<div id="turnstile-box" class="turnstileBox" aria-label="Security check"></div><p id="turnstile-help" class="hint">Complete the security check before requesting a recovery email.</p>','Send recovery email'))
   const box=$('#turnstile-box'), help=$('#turnstile-help')
   try {
-    const config=await fetch('/api/public-config',{credentials:'same-origin',cache:'no-store'}).then(r=>r.json())
+    const configResponse=await fetch('/api/public-config',{credentials:'same-origin',cache:'no-store'}),config=await configResponse.json().catch(()=>({}))
+    if(!configResponse.ok) { if(help)help.textContent=config.error||'The security check is temporarily unavailable. Please try again.'; return }
     if(!config.turnstileSiteKey) { if(help)help.textContent='CAPTCHA is not configured yet. Contact the gym owner.'; return }
     if(!window.turnstile) await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.onload=resolve;script.onerror=reject;document.head.appendChild(script)})
     if(!box||!window.turnstile)return

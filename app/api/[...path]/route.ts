@@ -15,6 +15,8 @@ function allowed(path: string[], method: string) {
 async function proxy(request: Request, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params
   if (!allowed(path, request.method)) return Response.json({ code: 'NOT_FOUND', error: 'Not found' }, { status: 404 })
+  if (path.length === 1 && path[0] === 'public-config' && request.method === 'GET')
+    return Response.json({ turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '' }, { headers: { 'Cache-Control': 'no-store' } })
   if (process.env.NODE_ENV === 'production' && !internalApiSecret) return Response.json({ code: 'GATEWAY_MISCONFIGURED', error: 'Gateway unavailable' }, { status: 503 })
   const target = `${backendOrigin}/api/${path.map(segment => encodeURIComponent(segment)).join('/')}${new URL(request.url).search}`
   const headers = new Headers(request.headers)
