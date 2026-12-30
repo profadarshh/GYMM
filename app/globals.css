@@ -7,6 +7,9 @@
 @keyframes splashPulse { 50% { transform:scale(1.06); opacity:.78; } }
 @media (prefers-reduced-motion:reduce) { .appSplash .splashMark { animation:none; } }
 .turnstileBox { min-height:65px; margin-top:14px; }
+.memberActions { flex-wrap:wrap; }
+.memberActions > .btn { flex:1 1 120px; min-width:120px; }
+@media (max-width:590px) { .memberActions > .btn:last-child { flex-basis:100%; } }
 .locationTools { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:4px 0 14px; }
 .locationTools > span { flex:1 1 220px; min-width:0; }
 .locationTools strong, .locationTools small { display:block; }
