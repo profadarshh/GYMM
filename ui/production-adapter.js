@@ -41,7 +41,7 @@ function hydrate(data) {
     plans,members:data.members.map(m=>({...m,backendId:m.id,id:numberId(memberIds,m.id,1001),pic:-1,plan:m.plan_id?numberId(planIds,m.plan_id,1):0,end:m.expires_on||'1970-01-01',joined:(m.created_at||today).slice(0,10),pending:m.status==='pending'})),
     visits:data.visits.map(v=>({...v,mid:numberId(memberIds,v.member_id,1001),date:v.gym_date,at:localStamp(v.checked_in_at).slice(11),method:v.method==='qr'?'QR':'Manual'})),
     inbox:data.notes.map(n=>({...n,when:localStamp(n.created_at),sent:localStamp(n.created_at),type:'Bell',read:!!n.read_at||!!n.deleted_at,mine:true})),
-    messages:[], campaigns:data.campaigns||[], advertisements:data.advertisements||[], deliveries:(data.jobs||[]).map(j=>({...j,mid:numberId(memberIds,j.target,1001)})),
+    messages:[], campaigns:data.campaigns||[], advertisements:data.advertisements||[], memberHistory:data.memberHistory||[], deliveries:(data.jobs||[]).map(j=>({...j,mid:numberId(memberIds,j.target,1001)})),
     logs:(data.logs||[]).map(l=>[l.operation,l.actor||'System',localStamp(l.created_at)])}
   db.messages=db.inbox
 }
@@ -63,7 +63,7 @@ function mapPicker(lat,lon) {
 }
 function locationPicker(lat,lon) { pickedLocation={lat,lon}; sheet('Choose gym location',mapPicker(lat,lon)) }
 function currentPosition() { return new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(p=>resolve({lat:p.coords.latitude,lon:p.coords.longitude}),reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0})) }
-const originalGo=go, originalRender=render, originalLogin=login, originalAct=act, originalSubmit=submit, originalShell=shell, originalSettings=settings, originalMemberHome=memberHome
+const originalGo=go, originalRender=render, originalLogin=login, originalAct=act, originalSubmit=submit, originalShell=shell, originalSettings=settings, originalMemberHome=memberHome, originalDirectory=directory
 go = function(p,opts={},fromBack=false) {
   originalGo(p,opts,fromBack)
   const url=page==='login'?'/login':`/${owner()?'owner':'member'}${page==='home'?'':'/'+page}`
@@ -83,6 +83,7 @@ settings = function() {
     panel('Notifications',row('push','Bell','Browser notifications',live.deviceEnabled?'Enabled on this device':'Enable alerts on this device',btn('push',live.deviceEnabled?'Disable':'Enable','','btn small')),'','gapTop')
 }
 memberHome = function() { return originalMemberHome()+(live.ads||[]).map(a=>panel(esc(a.title),'<p>'+esc(a.body)+'</p>','','gapTop')).join('') }
+directory = function() { const history=(db.memberHistory||[]).map(h=>{const m=h.snapshot?.member||{};return row('deletedMember:'+h.id,'Archive',m.name||'Deleted member',m.email||'',tag('Deleted'))}).join('');return originalDirectory()+(history?panel('Deleted member history',history,'','gapTop'):'') }
 const originalAvatar=avatar
 avatar = function(m) { if(m?.avatar)return `<span aria-hidden="true" class="avatar avatarPhoto" style="background-image:url('${m.avatar}')"></span>`; return originalAvatar(m||{id:0,name:'Member',pic:-1}) }
 const originalBadge=badge
@@ -94,8 +95,9 @@ memberForm = function(id) {
 }
 memberSheet = function(id) {
   const m=member(id); if(!m) throw Error('Member no longer available. Refresh the list.')
-  sheet('Member details','<div class="identity">'+avatar(m)+'<h2>'+esc(m.name)+'</h2><small>'+esc(m.code||'')+'</small>'+accountBadge(m)+'</div>'+kv('Email',m.email)+kv('Phone',m.phone||'Not added')+kv('Plan',plan(m.plan).name)+kv('Expiry',m.plan?full(m.end):'No plan assigned')+'<div class="pair gapTop">'+btn('edit:'+id,'Edit','Pencil','btn outline')+btn('renew:'+id,'Renew','Repeat2')+'</div>'+row('check:'+id,'UserRoundCheck','Check in')+row('history:'+id,'History','Visit history')+row('invite:'+id,'Mail','Send account invitation')+row('status:'+id,'UserRound',m.status==='suspended'?'Activate account':'Suspend account'))
+  sheet('Member details','<div class="identity">'+avatar(m)+'<h2>'+esc(m.name)+'</h2><small>'+esc(m.code||'')+'</small>'+accountBadge(m)+'</div>'+kv('Email',m.email)+kv('Phone',m.phone||'Not added')+kv('Plan',plan(m.plan).name)+kv('Expiry',m.plan?full(m.end):'No plan assigned')+'<div class="pair gapTop">'+btn('edit:'+id,'Edit','Pencil','btn outline')+btn('renew:'+id,'Renew','Repeat2')+'</div>'+row('report:'+id,'CalendarDays','Attendance report')+row('check:'+id,'UserRoundCheck','Check in')+row('history:'+id,'History','Visit history')+row('invite:'+id,'Mail','Send account invitation')+row('status:'+id,'UserRound',m.status==='suspended'?'Activate account':'Suspend account')+row('deleteMember:'+id,'Trash2','Permanently delete account'))
 }
+function attendanceReport(m,rows) { const month=today.slice(0,7),last=new Date(Number(month.slice(0,4)),Number(month.slice(5))-1+1,0).getDate(),present=new Set(rows.filter(v=>v.date?.startsWith(month)).map(v=>v.date)),cells=Array.from({length:last},(_,i)=>{const d=month+'-'+String(i+1).padStart(2,'0'),future=d>today;return `<span class="memberDay ${present.has(d)?'present':future?'future':'absent'}" title="${d}">${i+1}</span>`}).join('');return sheet(esc(m.name)+' · Attendance','<div class="attendanceSummary"><strong>'+present.size+'</strong><span>days present in '+esc(month)+'</span></div><div class="memberCalendar">'+cells+'</div><div class="calendarLegend"><span class="present">Present</span><span class="absent">Absent</span><span class="future">Future</span></div>') }
 renewForm = function(id) { const m=member(id); ui.renewID=id;sheet('Renew membership',form('renew:'+id,select('Choose a plan','renewPlan',db.plans.filter(p=>p.backendId&&!p.archived).map(p=>[p.id,p.name]),m.plan)+'<div id="estimate">'+estimate(m,m.plan)+'</div>','Confirm renewal')) }
 estimate = function(m,id) {const p=plan(id);return kv('Duration',p.months?p.months+' months':p.days+' days')+kv('Amount',money(p.price))+'<p class="hint">Remaining membership validity is preserved. The server confirms the final expiry date.</p>'}
 planForm = function(id) { const p=plan(id)||{};sheet(id?'Edit plan':'New plan',form('plan:'+id,field('Plan name','name',p.name,'text','required maxlength="80"')+field('Duration','duration',p.months||p.days||1,'number','required min="1" max="3650"')+select('Unit','unit',[['Months','Months'],['Days','Days']],p.months?'Months':'Days')+field('Price (₹)','price',p.price??0,'number','required min="0" step="0.01"'),'Save plan')) }
@@ -150,6 +152,10 @@ act = async function(action) {
     if(a==='file'){await request('export',{format:id.toUpperCase(),type:ui.report});originalAct(action);return}
     if(a==='read'){await mutate('read',{},'Marked all as read');return}
     if(a==='notice'){const n=db.inbox.find(n=>n.id===id);if(!n)return;await request('read',{id});await refresh();render();sheet(n.title,'<div class="reading"><p>'+esc(n.body)+'</p><small>'+when(n.when)+'</small></div><div class="pair gapTop">'+(n.deleted_at?tag('In history'):btn('deleteNotice:'+id,'Delete notification','Trash2','btn outline'))+'</div>');return}
+    if(a==='report'){const m=member(id);if(m)attendanceReport(m,db.visits.filter(v=>v.mid===m.id));return}
+    if(a==='deletedMember'){const h=(db.memberHistory||[]).find(item=>item.id===id),m=h?.snapshot?.member;if(m)attendanceReport(m,h.snapshot.attendance||[]);return}
+    if(a==='deleteMember'){confirmSheet('Permanently delete member?','This removes the account, memberships and attendance data. The owner history snapshot remains available. The email can be registered again later.','deleteMemberYes:'+id,'Delete permanently');return}
+    if(a==='deleteMemberYes'){await mutate('deleteMember',{id:m?.backendId||id},'Member permanently deleted');return}
     if(a==='deleteNotice'){await mutate('deleteNotification',{id},'Notification moved to history');return}
     if(a==='campaign'){const c=db.campaigns.find(c=>c.id===id);if(!c)return;sheet(c.title,'<div class="reading"><p>'+esc(c.body)+'</p><small>'+esc(c.sent?'Sent':'Scheduled')+'</small></div><div class="pair gapTop">'+(c.deleted_at?tag('In history'):btn('editCampaign:'+id,'Edit','Pencil','btn outline')+btn('deleteCampaign:'+id,'Delete','Trash2','btn outline'))+'</div>');return}
     if(a==='editCampaign'){const c=db.campaigns.find(c=>c.id===id);if(c)composer('Announcement',{...c,id:c.id,aud:c.target||'all'});return}

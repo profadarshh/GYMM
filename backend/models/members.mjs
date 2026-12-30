@@ -2,8 +2,25 @@ import { check } from '../security.mjs'
 import { transport, mockAddress } from '../config.mjs'
 import { invite } from './accounts.mjs'
 import { notify } from './notifications.mjs'
-export async function manageMember({ q, b, op, id, g, log }) {
+export async function manageMember({ q, b, op, id, g, log, a }) {
   let [m] = await q("select * from accounts where role='member' and id=$1 for update", id)
+  if (op === 'deleteMember') {
+    check(m, 'Member unavailable')
+    const memberships = await q('select * from memberships where member_id=$1 order by created_at', id)
+    const attendance = await q('select * from attendance where member_id=$1 order by gym_date', id)
+    await q('insert into deleted_member_history(id,deleted_by,snapshot) values($1,$2,$3)', id, a.id, { member: m, memberships, attendance })
+    await q('update notifications set deleted_by=null where deleted_by=$1', id)
+    await q('delete from notifications where recipient_id=$1', id)
+    await q('delete from account_tokens where account_id=$1', id)
+    await q('delete from sessions where account_id=$1', id)
+    await q('delete from memberships where member_id=$1', id)
+    await q('delete from attendance where member_id=$1 or actor_id=$1', id)
+    await q('update audit_events set actor_id=null where actor_id=$1', id)
+    await q('update campaigns set target=null where target=$1', id)
+    await q('delete from accounts where id=$1', id)
+    await log(id, m, { deleted: true })
+    return
+  }
   if (op === 'create' || op === 'edit') {
     check(b.name?.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email) && /^\+?[\d -]{7,20}$/.test(b.phone))
     if (op === 'create') {

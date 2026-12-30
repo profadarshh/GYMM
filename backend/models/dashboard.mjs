@@ -52,6 +52,7 @@ export async function dashboard(a, sid, { from, to }) {
             'select e.*,a.name actor from audit_events e left join accounts a on a.id=actor_id order by e.id desc',
           ),
           campaigns: await query('select * from campaigns order by due desc'),
+          memberHistory: await query('select id,deleted_at,snapshot from deleted_member_history order by deleted_at desc'),
           advertisements: await query('select * from advertisements order by created_at desc'),
           jobs: await query(
             "select id,channel,status,payload->>'title' title,payload->>'id' target,next_attempt_at from delivery_jobs order by next_attempt_at desc limit 100",

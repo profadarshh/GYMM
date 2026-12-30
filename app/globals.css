@@ -15,3 +15,14 @@
 .fileField span { font-weight:700; }
 .fileField input { width:100%; }
 .fileField small { color:var(--muted); }
+.attendanceSummary { display:flex; align-items:baseline; gap:10px; padding:10px 0 18px; }
+.attendanceSummary strong { font-size:2.4rem; color:var(--accent); }
+.attendanceSummary span { color:var(--muted); }
+.memberCalendar { display:grid; grid-template-columns:repeat(7,minmax(30px,1fr)); gap:8px; }
+.memberDay { display:grid; place-items:center; aspect-ratio:1; border-radius:50%; font-weight:700; background:var(--soft); }
+.memberDay.present { background:#c9f1d4; color:#116b36; }
+.memberDay.absent { background:#ffd6d6; color:#9e2525; }
+.memberDay.future { background:transparent; color:var(--muted); }
+.calendarLegend { display:flex; flex-wrap:wrap; gap:14px; margin-top:16px; color:var(--muted); font-size:.85rem; }
+.calendarLegend span::before { content:''; display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; background:currentColor; }
+.calendarLegend .present { color:#116b36; }.calendarLegend .absent { color:#9e2525; }.calendarLegend .future { color:var(--muted); }

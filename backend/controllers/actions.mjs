@@ -24,7 +24,7 @@ export async function action(req, res) {
     context.g = g
     if (['scan', 'manual', 'correct'].includes(op))
       return attendance({ ...context, onLan: localScan(req), lanTest })
-    if (['create', 'edit', 'renew', 'extend', 'assign', 'status', 'invite'].includes(op))
+    if (['create', 'edit', 'renew', 'extend', 'assign', 'status', 'invite', 'deleteMember'].includes(op))
       return manageMember(context)
     if (['settings', 'test', 'generate', 'replace', 'revoke', 'plan', 'export'].includes(op))
       return configure(context)
