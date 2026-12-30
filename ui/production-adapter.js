@@ -57,9 +57,9 @@ function mapTiles(lat,lon,zoom=15) {
   return {zoom,tx,ty}
 }
 function mapPicker(lat,lon) {
-  const m=mapTiles(lat,lon), tiles=[]
-  for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++)tiles.push(`<img src="https://tile.openstreetmap.org/${m.zoom}/${m.tx+x}/${m.ty+y}.png" alt="" loading="lazy" draggable="false" style="left:${(x+1)*256}px;top:${(y+1)*256}px">`)
-  return `<section class="locationPicker"><div class="mapCanvas" data-map data-lat="${lat}" data-lon="${lon}" data-zoom="${m.zoom}">${tiles.join('')}<span class="mapPin" aria-hidden="true">${icon('MapPin',28)}</span></div><p class="hint">Tap the map to place the gym marker, or use your current location.</p><div class="pair"><button type="button" class="btn outline" data-a="location">${icon('LocateFixed',17)}Use current location</button><button type="button" class="btn" data-a="mapSave">Use this location</button></div><p id="mapCoords" class="hint">${lat.toFixed(6)}, ${lon.toFixed(6)}</p></section>`
+  const d=.012
+  const mapUrl=`https://www.openstreetmap.org/export/embed.html?bbox=${lon-d}%2C${lat-d}%2C${lon+d}%2C${lat+d}&layer=mapnik&marker=${lat}%2C${lon}`
+  return `<section class="locationPicker"><div class="mapCanvas"><iframe title="Gym location map" src="${mapUrl}"></iframe><div class="mapHit" data-map data-lat="${lat}" data-lon="${lon}"><span class="mapPin" aria-hidden="true">${icon('MapPin',28)}</span></div></div><p class="hint">Tap the map to place the gym marker, or use your current location.</p><div class="pair"><button type="button" class="btn outline" data-a="location">${icon('LocateFixed',17)}Use current location</button><button type="button" class="btn" data-a="mapSave">Use this location</button></div><p id="mapCoords" class="hint">${lat.toFixed(6)}, ${lon.toFixed(6)}</p></section>`
 }
 function locationPicker(lat,lon) { pickedLocation={lat,lon}; sheet('Choose gym location',mapPicker(lat,lon)) }
 function currentPosition() { return new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(p=>resolve({lat:p.coords.latitude,lon:p.coords.longitude}),reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0})) }
@@ -84,7 +84,7 @@ settings = function() {
 }
 memberHome = function() { return originalMemberHome()+(live.ads||[]).map(a=>panel(esc(a.title),'<p>'+esc(a.body)+'</p>','','gapTop')).join('') }
 const originalAvatar=avatar
-avatar = function(m) { return originalAvatar(m||{id:0,name:'Member',pic:-1}) }
+avatar = function(m) { if(m?.avatar)return `<span aria-hidden="true" class="avatar avatarPhoto" style="background-image:url('${m.avatar}')"></span>`; return originalAvatar(m||{id:0,name:'Member',pic:-1}) }
 const originalBadge=badge
 // Account restrictions remain enforced by the API; display the actual status.
 function accountBadge(m) { return m.status==='active'?originalBadge(m):tag(m.status==='pending'?'Pending':m.status,'warn') }
@@ -108,6 +108,7 @@ qrSvg = function() { return live.svg||'' }
 profile = function() { const m=person();return title('Profile','',btn('editprofile','Edit profile','Pencil'))+panel('Account','<div class="identity">'+avatar(m)+'<h2>'+esc(m.name)+'</h2></div>'+kv('Email',m.email)+kv('Phone',m.phone||'Not added')+row('password','LockKeyhole','Change password')+row('logout','LogOut','Sign out'),'','compact') }
 membership = function() {const m=me(),p=plan(m.plan);return title('My membership')+'<div class="memberPass"><div class="cardFace">'+brand()+'<div class="idOwner">'+avatar(m)+'<div class="grow"><h2>'+esc(m.name)+'</h2><small>'+esc(m.code||'')+'</small></div></div><div class="passDetails"><div class="grow"><small>Plan</small><strong>'+esc(p.name)+'</strong></div><div><small>Valid until</small><strong>'+(m.plan?full(m.end):'Not assigned')+'</strong></div></div></div>'+panel('Plan details',kv('Member since',full(m.joined))+kv('Plan price',money(p.price))+btn('request','Request renewal','Repeat2','btn wide gapTop'),accountBadge(m),'details')+'</div>'}
 function setupForm() {sheet(activation?'Activate account':'Set your password',form('setup',(activation?field('Temporary password','temp','','password','required autocomplete="one-time-code"'):'')+field('New password','password','','password','required minlength="10" maxlength="200" autocomplete="new-password"'),'Save password'))}
+async function avatarData(file) { if(!file||!file.size)return undefined; if(!/^image\/(jpeg|png|webp)$/.test(file.type))throw Error('Choose a JPG, PNG, or WebP image.'); if(file.size>8*1024*1024)throw Error('Profile images must be smaller than 8 MB.'); const image=await createImageBitmap(file),scale=Math.min(1,512/Math.max(image.width,image.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/webp',.82) }
 async function download(path,name) {
   const r=await fetch('/api/'+path,{credentials:'same-origin'});if(!r.ok)throw Error('Download failed. Please sign in and try again.')
   const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
@@ -160,7 +161,7 @@ act = async function(action) {
     if(a==='map'){const g=live.gym;locationPicker(locationNumber(pickedLocation?.lat??g.latitude,20),locationNumber(pickedLocation?.lon??g.longitude,78));return}
     if(a==='location'){const position=await currentPosition();locationPicker(position.lat,position.lon);return}
     if(a==='mapSave'){if(!pickedLocation)throw Error('Select a location on the map first.');requestBusy=false;closeSheet();act('gym');return}
-    if(a==='editprofile'){sheet('Edit profile',form('profile',field('Name','name',live.a.name)+field('Phone','phone',live.a.phone||'','tel','required'),'Save profile'));return}
+    if(a==='editprofile'){sheet('Edit profile',form('profile',field('Name','name',live.a.name)+field('Phone','phone',live.a.phone||'','tel','required')+'<label class="fileField"><span>Profile photo</span><input name="avatar" type="file" accept="image/jpeg,image/png,image/webp"><small>JPG, PNG, or WebP up to 8 MB.</small></label>','Save profile'));return}
     if(a==='password'){sheet('Change password',form('password',field('Current password','current','','password')+field('New password','password','','password','required minlength="10" maxlength="200"'),'Save password'));return}
     if(a==='status'||a==='invite'){confirmSheet(a==='invite'?'Send account invitation?':'Change account status?',a==='invite'?'An account email will be sent to this member.':'This changes access and revokes existing sessions.',(a==='invite'?'inviteYes:':'statusYes:')+id,'Confirm');return}
     if(a==='statusYes'||a==='inviteYes'){await mutate(a==='statusYes'?'status':'invite',{id:m.backendId,...(a==='statusYes'?{status:m.status==='suspended'?'active':'suspended'}:{})},'Account updated');return}
@@ -185,7 +186,7 @@ submit = async function(f) {
     if(a==='check'){await mutate('manual',{id:m.backendId,reason:d.reason},'Attendance recorded');return}
     if(a==='correct'){await mutate('correct',{id,time:d.at,reason:d.reason},'Check-in updated');return}
     if(a==='gym'){await mutate('settings',settingsBody(d),'Gym settings saved');return}
-    if(a==='profile'){await mutate('profile',{name:d.name,phone:d.phone},'Profile saved');return}
+    if(a==='profile'){const avatar=await avatarData(d.avatar);await mutate('profile',{name:d.name,phone:d.phone,...(avatar?{avatar}: {})},'Profile saved');return}
     if(a==='password'){await request('password',{current:d.current,password:d.password});db.role='guest';go('login');notify('Password updated. Sign in again.');return}
     if(a==='scan-code'){await checkIn(d.payload.trim());return}
     throw Error('This form is unavailable.')

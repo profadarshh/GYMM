@@ -23,11 +23,12 @@ app.use(
         'connect-src': ["'self'", 'https://*.googleapis.com'],
         'script-src': ["'self'", "'unsafe-inline'", ...(!prod ? ["'unsafe-eval'"] : [])],
         'worker-src': ["'self'", 'blob:'],
+        'frame-src': ["'self'", 'https://www.openstreetmap.org'],
         'img-src': ["'self'", 'data:', 'https://tile.openstreetmap.org'],
       },
     },
   }),
-  express.json({ limit: '24kb', strict: true }),
+    express.json({ limit: '192kb', strict: true }),
 )
 // Keep platform readiness probes independent of per-client API limits.
 app.get('/healthz', async (_req, res) => {

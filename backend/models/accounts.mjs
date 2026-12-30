@@ -121,7 +121,8 @@ export async function authenticate(q, { email, password, role, remember, token, 
 export async function updateAccount({ q, op, a, b, sid, log }) {
   if (op === 'profile') {
     check(typeof b.name === 'string' && b.name.trim().length > 0 && b.name.trim().length <= 80 && /^\+?[\d -]{7,20}$/.test(b.phone), 'Enter a name and valid phone number')
-    await q('update accounts set name=$1,phone=$2 where id=$3', b.name.trim(), b.phone, a.id)
+    if (b.avatar !== undefined) check(typeof b.avatar === 'string' && /^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(b.avatar) && b.avatar.length <= 140000, 'Profile image is invalid or too large')
+    await q(b.avatar === undefined ? 'update accounts set name=$1,phone=$2 where id=$3' : 'update accounts set name=$1,phone=$2,avatar=$3 where id=$4', ...(b.avatar === undefined ? [b.name.trim(),b.phone,a.id] : [b.name.trim(),b.phone,b.avatar,a.id]))
     await log(a.id)
     return
   }
