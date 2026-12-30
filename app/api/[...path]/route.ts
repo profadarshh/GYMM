@@ -1,4 +1,5 @@
 const backendOrigin = (process.env.BACKEND_API_ORIGIN || 'https://apii.algions.com').replace(/\/$/, '')
+const frontendOrigin = process.env.APP_URL || 'https://gym.algions.com'
 
 async function proxy(request: Request, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params
@@ -6,6 +7,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   const headers = new Headers(request.headers)
   headers.delete('host')
   headers.delete('content-length')
+  headers.set('origin', frontendOrigin)
   const response = await fetch(target, {
     method: request.method,
     headers,
