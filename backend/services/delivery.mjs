@@ -49,12 +49,11 @@ async function deliver(j) {
     ).length
   )
     return 'Expired'
-  const sender = { name: env.SENDER_NAME || a.gym, email: env.SENDER_EMAIL },
-    subject = a.gym + ' · ' + title
+  const sender = { name: env.SENDER_NAME || a.gym || 'Gym Portal', email: env.SENDER_EMAIL },
+    subject = a.gym ? a.gym + ' · ' + title : title
   const htmlContent =
-    '<div style="font:16px/1.6 Arial;max-width:520px;margin:auto;padding:24px"><strong style="color:#087456">' +
-    esc(a.gym) +
-    '</strong><h2>' +
+    '<div style="font:16px/1.6 Arial;max-width:520px;margin:auto;padding:24px">' +
+    (a.gym ? '<strong style="color:#087456">' + esc(a.gym) + '</strong>' : '') + '<h2>' +
     esc(title) +
     '</h2>Hi ' +
     esc(a.name) +
@@ -96,7 +95,7 @@ export async function tick() {
   try {
     await tx(async (q) => {
       for (const ad of await q(
-        'select * from advertisements where active and starts_at<=now() and (ends_at is null or ends_at>now()) order by created_at for update skip locked',
+        'select * from advertisements where popup_image is null and active and starts_at<=now() and (ends_at is null or ends_at>now()) order by created_at for update skip locked',
       )) {
         for (const a of await q(
           'select r.id from roster r left join advertisement_deliveries d on d.advertisement_id=$1 and d.recipient_id=r.id where r.status=\'active\' and ($2::uuid is null or r.id=$2) and d.recipient_id is null order by r.created_at limit $3',

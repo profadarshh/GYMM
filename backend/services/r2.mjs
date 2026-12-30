@@ -42,7 +42,16 @@ export async function storeImage(dataUrl) {
   if (!response.ok) throw Error('Unable to store profile image')
   return `r2:${key}`
 }
-export async function removeImage(value) { if (ready() && String(value || '').startsWith('r2:')) await signedRequest('DELETE', String(value).slice(3), null) }
+export async function storePopup(body) {
+  if (!ready()) return 'data:image/webp;base64,' + body.toString('base64')
+  const key = 'advertisements/' + randomUUID() + '.webp'
+  if (!(await signedRequest('PUT', key, body, 'image/webp')).ok) throw Error('Popup storage failed')
+  return 'r2:' + key
+}
+export async function removeImage(value) {
+  if (ready() && String(value || '').startsWith('r2:') && !(await signedRequest('DELETE', value.slice(3), null)).ok)
+    throw Error('Image cleanup failed')
+}
 export async function readImage(value) {
   if (!ready() || !String(value || '').startsWith('r2:')) return null
   const response = await signedRequest('GET', String(value).slice(3), null)

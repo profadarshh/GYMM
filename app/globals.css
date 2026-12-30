@@ -1,6 +1,24 @@
 @import './reference.css';
 /* The original reference owns layout, colors, assets and responsive rules. */
 #app { min-height: 100vh; }
+body:has(.openingAd[open]) { overflow:hidden; }
+.openingAd { position:fixed; inset:0; margin:auto; padding:0; border:none; background:transparent; max-width:94vw; max-height:96dvh; animation:adEnter .2s ease-out; }
+.openingAd::backdrop { background:rgb(4 9 8 / 86%); }
+.openingAd button { display:block; margin:0 0 8px auto; width:46px; height:46px; border:0; border-radius:50%; background:white; color:#101714; font:32px/1 sans-serif; cursor:pointer; }
+.openingAd button:focus-visible { outline:3px solid #b8fa55; outline-offset:-4px; }
+.openingAd img,.popupPreview { max-width:100%; max-height:38dvh; object-fit:contain; border-radius:var(--r); margin:auto; }
+.openingAd img { display:block; max-width:min(92vw,850px); max-height:calc(94dvh - 60px); }
+.openingAd.leaving { opacity:0; transition:opacity .15s; }
+@keyframes adEnter { from { opacity:0; transform:translateY(8px) } }
+@media(prefers-reduced-motion:reduce){ .openingAd,.openingAd.leaving { animation:none; transition:none } }
+.startupSplash { position:fixed; inset:0; z-index:100; display:grid; place-items:center; background:radial-gradient(circle at 50% 30%,#1e2925 0,#0b1110 46%,#050807 100%); color:#f5f8f4; transition:opacity .26s ease,visibility .26s ease; }
+.startupSplashHidden { opacity:0; visibility:hidden; pointer-events:none; }
+.startupInner { width:min(92vw,560px); display:grid; justify-items:center; gap:16px; text-align:center; }
+.startupBrand { display:flex; align-items:center; gap:10px; font-size:1.25rem; font-weight:800; letter-spacing:.02em; }.startupBrand small { color:#b3c4b9; font-size:.58rem; letter-spacing:.22em; margin-left:4px; }.startupMark { display:grid; place-items:center; width:42px; height:42px; border:1px solid #b7cbbb; border-radius:13px; color:#d8b54a; font-size:1.55rem; }
+.barbellStage { width:100%; min-height:172px; display:grid; place-items:center; overflow:hidden; }.barbellGraphic { position:relative; width:min(88vw,500px); height:132px; display:flex; align-items:center; justify-content:center; filter:drop-shadow(0 16px 18px #0009); }.barbellBar { position:absolute; width:92%; height:10px; border-radius:99px; background:linear-gradient(#f9fbfa,#8e9893 40%,#242b28 70%,#d5ded9); }.barbellCollar,.barbellPlate { position:relative; transform-origin:center; animation:plateIn .45s cubic-bezier(.2,.8,.2,1) both; }.barbellCollar { z-index:2; width:16px; height:42px; border-radius:3px; background:linear-gradient(90deg,#59625e,#edf4ef 45%,#1e2421); }.barbellPlate { z-index:3; width:26px; height:98px; margin-inline:2px; border-radius:5px; background:linear-gradient(90deg,#543707,#e0aa26 28%,#ffe064 45%,#9b670c 72%,#3f2d09); box-shadow:inset 3px 0 #fff5,inset -3px 0 #0008; }.plate2 { width:22px; height:88px; background:linear-gradient(90deg,#161819,#7e8384 30%,#cdd1cf 47%,#3b3d3d 76%,#111); animation-delay:.08s; }.plate3 { width:19px; height:72px; animation-delay:.16s; }.plate4 { width:15px; height:58px; animation-delay:.24s; }
+.startupWeight { display:flex; align-items:baseline; gap:8px; color:#e4bf50; }.startupWeight strong { font-size:clamp(3rem,10vw,5.2rem); line-height:.9; letter-spacing:-.06em; }.startupWeight span { font-weight:800; letter-spacing:.16em; color:#b3c4b9; }.startupStatus { min-height:24px; margin:0; color:#b3c4b9; }.startupError { width:min(100%,380px); padding:16px; border:1px solid #86504d; border-radius:14px; background:#361b1a; }.startupError p { margin:0 0 12px; color:#ffd9d5; }.startupError button { border:0; border-radius:9px; padding:10px 18px; background:#d8b54a; color:#172018; font-weight:800; cursor:pointer; }
+@keyframes plateIn { from { opacity:0; transform:translateY(-22px) scale(.72); } to { opacity:1; transform:translateY(0) scale(1); } }
+@media (prefers-reduced-motion:reduce) { .startupSplash { transition:none; }.barbellCollar,.barbellPlate { animation:none; } }
 .appSplash { min-height: 100vh; display:grid; place-content:center; justify-items:center; gap:12px; background:#f3f6f4; color:#0b1023; font-size:1.05rem; }
 .appSplash .splashMark { display:grid; place-items:center; width:72px; height:72px; border-radius:22px; background:#086347; color:#fff; font-size:2.4rem; animation:splashPulse 1.4s ease-in-out infinite; }
 .appSplash span { color:#586174; }
@@ -17,6 +35,7 @@
 .attendanceVerified .verifyPhoto .avatar { width:96px; height:96px; font-size:1.8rem; }
 .successMark,.infoMark { width:58px; height:58px; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:2rem; font-weight:800; animation:verifyPop .28s ease-out; }
 .successMark { background:#168447; box-shadow:0 0 0 8px #d8f4e2; }
+.verifiedLabel { color:#168447; font-size:.78rem; font-weight:800; letter-spacing:.12em; }
 .infoMark { background:#3e6fbd; box-shadow:0 0 0 8px #dce8fb; font-family:serif; }
 .attendanceVerified h2 { margin:2px 0 0; }
 .attendanceVerified .kv { width:100%; text-align:left; }

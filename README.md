@@ -11,13 +11,13 @@ Use [the Render Blueprint checklist](DEPLOYMENT.md#render-blueprint-checklist) b
 - `migrations` contains the shared PostgreSQL schema. Run all npm and Docker commands from the repository root. `npm run build` creates the Next.js production build.
 - Local Docker serves both halves on one origin. See [deployment instructions](DEPLOYMENT.md) for the Vercel, Render and Supabase split.
 
-Single-gym attendance and membership management for Shivam Mishra. The local stack uses Node 24, PostgreSQL 17 and configurable transactional email. Gym dates use Asia/Kolkata and prices use INR.
+Single-gym attendance and membership management for Muscle Factory. The local stack uses Node 24.12+, PostgreSQL 17 and configurable transactional email. Gym dates use Asia/Kolkata and prices use INR.
 
 ## Start locally
 
 For same-Wi-Fi phone testing, see [LAN setup](LAN_SETUP.md). Use npm run lan to start that mode instead of the default Compose command.
 
-Install Docker Desktop with Linux containers and Node 24. In C:\GYM run
+Install Docker Desktop with Linux containers and Node 24.12+ (use `.nvmrc`). In the repository root run
 
 ```powershell
 node scripts/setup-local.mjs

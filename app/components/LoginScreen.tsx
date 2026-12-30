@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { api } from '../lib/api'
 import { Icon } from './Icon'
 
-export function LoginScreen({ gymName = 'Algions Gym' }: { gymName?: string }) {
+export function LoginScreen({ gymName = '' }: { gymName?: string }) {
   const router = useRouter()
   const [role, setRole] = useState<'owner' | 'member'>('owner')
   const [email, setEmail] = useState('')

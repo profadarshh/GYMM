@@ -30,3 +30,7 @@ firebase-admin.json
 *.crt
 *.p12
 *.pfx
+playwright-report/
+test-results/
+*.tsbuildinfo
+/*-report.json

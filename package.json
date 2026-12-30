@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=24.12.0 <25"
+  },
   "scripts": {
     "lan": "node scripts/lan.mjs",
     "phone": "node scripts/phone.mjs",
@@ -11,6 +14,7 @@
     "predev": "node scripts/extract-reference.mjs",
     "dev": "node backend/server.mjs",
     "test": "node --test tests/*.test.mjs",
+    "test:e2e": "playwright test",
     "start": "node backend/server.mjs",
     "test:api": "node --test tests/api.test.mjs"
   },
@@ -26,10 +30,13 @@
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "redis": "^5.12.5",
     "sharp": "^0.35.6",
     "write-excel-file": "^4.1.23"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

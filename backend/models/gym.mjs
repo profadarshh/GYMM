@@ -14,7 +14,7 @@ export async function configure({ q, b, op, id, log, g }) {
     const color = '#086347'
     const preset = presets[color]
     check(
-      b.name?.trim() &&
+      b.name?.trim() && b.name.trim().length <= 120 &&
         ((!b.lat && !b.lon) ||
           (b.lat !== '' && b.lon !== '' && Math.abs(+b.lat) <= 90 && Math.abs(+b.lon) <= 180)) &&
         +b.accuracy >= 1 &&
@@ -25,7 +25,7 @@ export async function configure({ q, b, op, id, log, g }) {
     check(preset && (!b.brand_on_color || b.brand_on_color.toUpperCase() === preset[1]), 'Invalid brand theme')
     const [after] = await q(
       'update gym_settings set name=$1,address=$2,contact=$3,latitude=$4,longitude=$5,radius_m=$6,accuracy=$7,reminders=$8,brand_color=$9,brand_on_color=$10,brand_name=$11 returning *',
-      b.name,
+      b.name.trim(),
       b.address,
       b.contact,
       b.lat || null,

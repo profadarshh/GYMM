@@ -85,17 +85,22 @@ export async function authenticate(q, { email, password, role, remember, token, 
     return {}
   }
   const [a] = await q('select * from accounts where email=$1 for update', normalizedEmail)
-  check(
-    op === 'login' &&
+  const validLogin = op === 'login' &&
       a &&
       a.role === role &&
       ['pending', 'active'].includes(a.status) &&
       typeof password === 'string' &&
-      verifyPassword(password, a.password_hash),
-    'The email address or password is incorrect.',
-    401,
-    'INVALID_CREDENTIALS',
-  )
+      verifyPassword(password, a.password_hash)
+  if (!validLogin) {
+    const key = 'login:' + normalizedEmail
+    const [throttle] = await q(
+      "insert into auth_throttle(throttle_key,window_started,attempts) values($1,now(),1) on conflict(throttle_key) do update set attempts=case when auth_throttle.window_started<=now()-interval '15 minutes' then 1 else auth_throttle.attempts+1 end,window_started=case when auth_throttle.window_started<=now()-interval '15 minutes' then now() else auth_throttle.window_started end returning attempts",
+      key,
+    )
+    await new Promise(resolve => setTimeout(resolve, Math.min(3000, Math.max(0, throttle.attempts - 1) * 250)))
+    check(false, 'The email address or password is incorrect.', 401, 'INVALID_CREDENTIALS')
+  }
+  await q("delete from auth_throttle where throttle_key=$1", 'login:' + normalizedEmail)
   if (a.status === 'pending') {
     await q('delete from sessions where token_hash=$1', sid)
 
