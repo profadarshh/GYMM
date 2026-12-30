@@ -21,10 +21,10 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         ...(!prod ? { 'upgrade-insecure-requests': null } : {}),
-        'connect-src': ["'self'", 'https://*.googleapis.com'],
-        'script-src': ["'self'", "'unsafe-inline'", ...(!prod ? ["'unsafe-eval'"] : [])],
+        'connect-src': ["'self'", 'https://*.googleapis.com', 'https://challenges.cloudflare.com'],
+        'script-src': ["'self'", "'unsafe-inline'", 'https://challenges.cloudflare.com', ...(!prod ? ["'unsafe-eval'"] : [])],
         'worker-src': ["'self'", 'blob:'],
-        'frame-src': ["'self'", 'https://www.openstreetmap.org'],
+        'frame-src': ["'self'", 'https://www.openstreetmap.org', 'https://challenges.cloudflare.com'],
         'img-src': ["'self'", 'data:', 'https://tile.openstreetmap.org', ...(r2Origin ? [r2Origin] : [])],
       },
     },
