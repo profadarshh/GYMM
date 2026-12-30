@@ -10,6 +10,7 @@ import { migrate } from './migrate.mjs'
 import { tick } from './services/delivery.mjs'
 import { checkHost, errors } from './middleware/access.mjs'
 import api from './routes.mjs'
+const r2Origin = env.R2_PUBLIC_URL ? new URL(env.R2_PUBLIC_URL).origin : null
 await migrate()
 const app = express()
 app.disable('x-powered-by')
@@ -24,7 +25,7 @@ app.use(
         'script-src': ["'self'", "'unsafe-inline'", ...(!prod ? ["'unsafe-eval'"] : [])],
         'worker-src': ["'self'", 'blob:'],
         'frame-src': ["'self'", 'https://www.openstreetmap.org'],
-        'img-src': ["'self'", 'data:', 'https://tile.openstreetmap.org'],
+        'img-src': ["'self'", 'data:', 'https://tile.openstreetmap.org', ...(r2Origin ? [r2Origin] : [])],
       },
     },
   }),

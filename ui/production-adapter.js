@@ -6,7 +6,7 @@ function emptyState() {
     dark: !!preferences.dark, accent: preferences.accent || 'iron', still: !!preferences.still,
     alerts: preferences.alerts !== false, logs: [], inbox: [], messages: [], deliveries: [], radius: 120 }
 }
-let live, requestBusy = false, setupToken = '', activation = false, pickedLocation = null
+let live, requestBusy = false, setupToken = '', activation = false, pickedLocation = null, turnstileToken = '', turnstileWidget = null
 const memberIds = new Map(), planIds = new Map()
 function numberId(map, id, first) { if (!map.has(id)) map.set(id, first + map.size); return map.get(id) }
 function localStamp(value) {
@@ -50,6 +50,18 @@ async function mutate(path, body, message) { await request(path,body); await ref
 function settingsBody(changes={}) {
   const g=live.gym
   return {name:g.name,address:g.address||'',contact:g.contact||'',lat:g.latitude??'',lon:g.longitude??'',radius:g.radius_m,accuracy:g.accuracy,reminders:g.reminders,...changes}
+}
+async function forgotSheet() {
+  turnstileToken=''
+  sheet('Recover access',form('forgot',field('Email address','email','','email','required')+'<div id="turnstile-box" class="turnstileBox" aria-label="Security check"></div><p id="turnstile-help" class="hint">Complete the security check before requesting a recovery email.</p>','Send recovery email'))
+  const box=$('#turnstile-box'), help=$('#turnstile-help')
+  try {
+    const config=await fetch('/api/public-config',{credentials:'same-origin',cache:'no-store'}).then(r=>r.json())
+    if(!config.turnstileSiteKey) { if(help)help.textContent='CAPTCHA is not configured yet. Contact the gym owner.'; return }
+    if(!window.turnstile) await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.onload=resolve;script.onerror=reject;document.head.appendChild(script)})
+    if(!box||!window.turnstile)return
+    turnstileWidget=window.turnstile.render(box,{sitekey:config.turnstileSiteKey,callback:token=>{turnstileToken=token;if(help)help.textContent='Security check complete.'},'expired-callback':()=>{turnstileToken='';if(help)help.textContent='The security check expired. Please complete it again.'},'error-callback':()=>{turnstileToken='';if(help)help.textContent='Security check failed. Please try again.'}})
+  } catch { if(help)help.textContent='Unable to load the security check. Please try again.' }
 }
 function locationNumber(value, fallback) { const n=Number(value); return Number.isFinite(n)?n:fallback }
 function mapTiles(lat,lon,zoom=15) {
@@ -145,13 +157,13 @@ act = async function(action) {
     if(a==='switch'||a==='simulate'||a==='scanconfirm'||a==='reset'||a==='resetYes'||a==='restore')throw Error('This action is not available on a live account.')
     if(a==='logout'){await request('logout',{});live=null;memberIds.clear();planIds.clear();db=emptyState();go('login');return}
     if(a==='refresh'){await refresh();finish('Refreshed');return}
-    if(a==='forgot'){sheet('Recover access',form('forgot',field('Email address','email','','email','required'),'Send recovery email'));return}
+    if(a==='forgot'){await forgotSheet();return}
     if(a==='replace'){confirmSheet('Replace QR code?','The current code will stop working. Display the new code after replacement.','replaceYes','Replace');return}
     if(a==='replaceYes'||a==='generate'){await mutate(a==='generate'?'generate':'replace',{},'QR code ready');return}
     if(a==='qrfile'){await download('qr/'+id,'gym-qr.'+id);return}
     if(a==='file'){await request('export',{format:id.toUpperCase(),type:ui.report});originalAct(action);return}
     if(a==='read'){await mutate('read',{},'Marked all as read');return}
-    if(a==='notice'){const n=db.inbox.find(n=>n.id===id);if(!n)return;await request('read',{id});await refresh();render();sheet(n.title,'<div class="reading"><p>'+esc(n.body)+'</p><small>'+when(n.when)+'</small></div><div class="pair gapTop">'+(n.deleted_at?tag('In history'):btn('deleteNotice:'+id,'Delete notification','Trash2','btn outline'))+'</div>');return}
+    if(a==='notice'){const n=db.inbox.find(n=>n.id===id);if(!n)return;await request('read',{id});await refresh();if(owner()&&n.target_path?.startsWith('member:')){const target=db.members.find(x=>x.backendId===n.target_path.slice(7));closeSheet();if(target){memberSheet(target.id);return}}render();sheet(n.title,'<div class="reading"><p>'+esc(n.body)+'</p><small>'+when(n.when)+'</small></div><div class="pair gapTop">'+(n.deleted_at?tag('In history'):btn('deleteNotice:'+id,'Delete notification','Trash2','btn outline'))+'</div>');return}
     if(a==='report'){const m=member(id);if(m)attendanceReport(m,db.visits.filter(v=>v.mid===m.id));return}
     if(a==='deletedMember'){const h=(db.memberHistory||[]).find(item=>item.id===id),m=h?.snapshot?.member;if(m)attendanceReport(m,h.snapshot.attendance||[]);return}
     if(a==='deleteMember'){confirmSheet('Permanently delete member?','This removes the account, memberships and attendance data. The owner history snapshot remains available. The email can be registered again later.','deleteMemberYes:'+id,'Delete permanently');return}
@@ -189,7 +201,7 @@ submit = async function(f) {
   const button=f.querySelector('button:not([type]),button[type=submit]');if(button)button.disabled=true
   try {
     if(a==='login'){const result=await request('auth/login',{role:loginRole==='owner'?'admin':'member',email:d.email.trim(),password:d.password,remember:!!d.remember});if(result.activation){setupToken=result.activation;activation=true;setupForm();return}await refresh();go('home');return}
-    if(a==='forgot'){await request('auth/forgot',{email:d.email.trim()});closeSheet();notify('If the account exists, recovery instructions have been sent.');return}
+    if(a==='forgot'){if(!turnstileToken)throw Error('Complete the CAPTCHA first.');await request('auth/forgot',{email:d.email.trim(),turnstileToken});turnstileToken='';closeSheet();notify('If the account exists, recovery instructions have been sent.');return}
     if(a==='setup'){await request('auth/setup',{token:setupToken,password:d.password,temp:d.temp});setupToken='';closeSheet();go('login');notify('Password saved. Sign in to continue.');return}
     if(a==='member'){await mutate(m?'edit':'create',{id:m?.backendId,name:d.name.trim(),email:d.email.trim(),phone:d.phone.trim(),notes:d.notes,plan:plan(d.plan)?.backendId,start:d.start},m?'Member saved':'Member added and invitation queued');return}
     if(a==='renew'){await mutate('renew',{id:m.backendId,plan:plan(d.renewPlan)?.backendId},'Membership renewed');return}

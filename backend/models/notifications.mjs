@@ -4,7 +4,7 @@ import { query } from '../database.mjs'
 import { check } from '../security.mjs'
 export const inbox = (id) =>
   query(
-    'select id,title,body,created_at,read_at,campaign_id,deleted_at,deleted_by from notifications where recipient_id=$1 order by created_at desc,id desc',
+    'select id,title,body,created_at,read_at,campaign_id,target_path,deleted_at,deleted_by from notifications where recipient_id=$1 order by created_at desc,id desc',
     id,
   )
 export async function job(q, id, title, body, channel = 'email', key = randomUUID(), extra = {}) {
@@ -15,13 +15,14 @@ export async function job(q, id, title, body, channel = 'email', key = randomUUI
     { id, title, body, ...extra, ...(channel === 'email' ? { transport } : {}) },
   )
 }
-export async function notify(q, id, title, body, email = true, campaignId = null) {
+export async function notify(q, id, title, body, email = true, campaignId = null, targetPath = null) {
   await q(
-    'insert into notifications(id,recipient_id,title,body,campaign_id) values(gen_random_uuid(),$1,$2,$3,$4)',
+    'insert into notifications(id,recipient_id,title,body,campaign_id,target_path) values(gen_random_uuid(),$1,$2,$3,$4,$5)',
     id,
     title,
     body,
     campaignId,
+    targetPath,
   )
   const extra = campaignId ? { campaign_id: campaignId } : {}
   await job(q, id, title, body, 'push', randomUUID(), extra)

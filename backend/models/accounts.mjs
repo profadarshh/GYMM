@@ -3,6 +3,7 @@ import { linkOrigin, lan } from '../config.mjs'
 import { hashPassword, verifyPassword, check, secret, digest } from '../security.mjs'
 import { audit } from './audit.mjs'
 import { job, notify } from './notifications.mjs'
+import { storeImage } from '../services/r2.mjs'
 export async function invite(q, a) {
   const pending = a.status === 'pending',
     purpose = pending ? 'activation' : 'reset',
@@ -122,7 +123,8 @@ export async function updateAccount({ q, op, a, b, sid, log }) {
   if (op === 'profile') {
     check(typeof b.name === 'string' && b.name.trim().length > 0 && b.name.trim().length <= 80 && /^\+?[\d -]{7,20}$/.test(b.phone), 'Enter a name and valid phone number')
     if (b.avatar !== undefined) check(typeof b.avatar === 'string' && /^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(b.avatar) && b.avatar.length <= 140000, 'Profile image is invalid or too large')
-    await q(b.avatar === undefined ? 'update accounts set name=$1,phone=$2 where id=$3' : 'update accounts set name=$1,phone=$2,avatar=$3 where id=$4', ...(b.avatar === undefined ? [b.name.trim(),b.phone,a.id] : [b.name.trim(),b.phone,b.avatar,a.id]))
+    const avatar = b.avatar === undefined ? undefined : await storeImage(b.avatar)
+    await q(avatar === undefined ? 'update accounts set name=$1,phone=$2 where id=$3' : 'update accounts set name=$1,phone=$2,avatar=$3 where id=$4', ...(avatar === undefined ? [b.name.trim(),b.phone,a.id] : [b.name.trim(),b.phone,avatar,a.id]))
     await log(a.id)
     return
   }
@@ -131,7 +133,7 @@ export async function updateAccount({ q, op, a, b, sid, log }) {
     const [recent] = await q("select 1 from audit_events where actor_id=$1 and operation='renewalRequest' and created_at>now()-interval '24 hours' limit 1", a.id)
     check(!recent, 'Your renewal request has already been sent. Please contact the gym owner.', 409)
     const owners = await q("select id from accounts where role='admin' and status='active'")
-    for (const owner of owners) await notify(q, owner.id, 'Renewal requested', a.name + ' has requested a membership renewal.', false)
+    for (const owner of owners) await notify(q, owner.id, 'Renewal requested', a.name + ' has requested a membership renewal.', false, null, 'member:' + a.id)
     await log(a.id)
     return
   }

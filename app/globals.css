@@ -1,6 +1,12 @@
 @import './reference.css';
 /* The original reference owns layout, colors, assets and responsive rules. */
-#app:empty::before { content: 'Loading your gym…'; display: block; padding: var(--pad, 24px); }
+#app { min-height: 100vh; }
+.appSplash { min-height: 100vh; display:grid; place-content:center; justify-items:center; gap:12px; background:#f3f6f4; color:#0b1023; font-size:1.05rem; }
+.appSplash .splashMark { display:grid; place-items:center; width:72px; height:72px; border-radius:22px; background:#086347; color:#fff; font-size:2.4rem; animation:splashPulse 1.4s ease-in-out infinite; }
+.appSplash span { color:#586174; }
+@keyframes splashPulse { 50% { transform:scale(1.06); opacity:.78; } }
+@media (prefers-reduced-motion:reduce) { .appSplash .splashMark { animation:none; } }
+.turnstileBox { min-height:65px; margin-top:14px; }
 .locationTools { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:4px 0 14px; }
 .locationTools > span { flex:1 1 220px; min-width:0; }
 .locationTools strong, .locationTools small { display:block; }

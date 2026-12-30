@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { status, notifications, state } from './controllers/dashboard.mjs'
+import { status, notifications, state, publicConfig } from './controllers/dashboard.mjs'
 import { poster } from './controllers/qr.mjs'
 import { signIn } from './controllers/auth.mjs'
 import { action } from './controllers/actions.mjs'
@@ -7,6 +7,7 @@ import { apiAccess, bucketLimit } from './middleware/access.mjs'
 const api = Router()
 api.use(bucketLimit({ capacity: 300, refillPerSecond: 5 }), apiAccess)
 api.get('/health', status)
+api.get('/public-config', publicConfig)
 api.get('/notifications', notifications)
 api.get('/state', state)
 api.get('/qr/:format', poster)

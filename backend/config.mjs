@@ -51,6 +51,8 @@ export function webConfig(config) {
   return result
 }
 export const firebase = webConfig(env)
+export const turnstileSiteKey = env.TURNSTILE_SITE_KEY || ''
+export const turnstileSecret = env.TURNSTILE_SECRET_KEY || ''
 if (
   !env.DATABASE_URL ||
   !origin ||

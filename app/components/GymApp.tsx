@@ -37,5 +37,5 @@ export function GymApp() {
     }
     return () => window.clearTimeout(loadTimer)
   }, [])
-  return <><div id="app" /><div id="modal" /><div id="toast" role="status" aria-live="polite" /><noscript>Please enable JavaScript to use your gym portal.</noscript></>
+  return <><div id="app"><div className="appSplash" role="status" aria-live="polite"><div className="splashMark">△</div><strong>Algions Gym</strong><span>Preparing your gym space…</span></div></div><div id="modal" /><div id="toast" role="status" aria-live="polite" /><noscript>Please enable JavaScript to use your gym portal.</noscript></>
 }
