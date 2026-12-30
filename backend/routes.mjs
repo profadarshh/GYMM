@@ -6,7 +6,7 @@ import { signIn } from './controllers/auth.mjs'
 import { action } from './controllers/actions.mjs'
 import { avatar } from './controllers/avatar.mjs'
 import { report } from './controllers/export.mjs'
-import { memberQr } from './models/member-qr.mjs'
+
 import { apiAccess, bucketLimit } from './middleware/access.mjs'
 const api = Router()
 api.use(bucketLimit({ capacity: 300, refillPerSecond: 5, name: 'api' }), apiAccess)
@@ -19,7 +19,7 @@ api.get('/avatar/:id', avatar)
 api.get('/notifications', notifications)
 api.get('/state', state)
 api.get('/qr/:format', poster)
-api.get('/member-qr/:id/:format', memberQr)
+
 api.get('/export/:format', report)
 api.post(
   '/auth/:op',

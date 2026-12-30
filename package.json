@@ -23,6 +23,7 @@
     "firebase": "^13.5.1",
     "firebase-admin": "^14.7.0",
     "helmet": "^9.0.0",
+    "jsqr": "^1.4.0",
     "next": "^16.5.3",
     "nodemailer": "^11.4.1",
     "pdfkit": "^0.21.0",

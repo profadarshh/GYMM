@@ -12,12 +12,12 @@ export async function avatar(req, res) {
   if (row.avatar.startsWith('r2:')) {
     const object = await readImage(row.avatar)
     check(object, 'Profile image is temporarily unavailable', 503, 'IMAGE_UNAVAILABLE')
-    res.set('Cache-Control', 'private, max-age=300')
+    res.set('Cache-Control', 'private, no-store')
     res.set('Content-Type', object.headers.get('content-type') || 'image/webp')
     return res.send(Buffer.from(await object.arrayBuffer()))
   }
   const match = row.avatar.match(/^data:(image\/(?:webp|png|jpeg));base64,([A-Za-z0-9+/=]+)$/)
   check(match, 'Profile image is unavailable', 404, 'IMAGE_NOT_FOUND')
-  res.set('Cache-Control', 'private, max-age=300')
+  res.set('Cache-Control', 'private, no-store')
   res.type(match[1]).send(Buffer.from(match[2], 'base64'))
 }

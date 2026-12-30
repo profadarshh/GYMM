@@ -102,7 +102,8 @@ settings = function() {
 memberHome = function() { return originalMemberHome()+(live.ads||[]).map(a=>panel(esc(a.title),'<p>'+esc(a.body)+'</p>','','gapTop')).join('') }
 directory = function() { const history=(db.memberHistory||[]).map(h=>{const m=h.snapshot?.member||{};return row('deletedMember:'+h.id,'Archive',m.name||'Deleted member',m.email||'',tag('Deleted'))}).join('');return originalDirectory()+(history?panel('Deleted member history',history,'','gapTop'):'') }
 const originalAvatar=avatar
-avatar = function(m) { if(m?.avatar){const src=String(m.avatar).startsWith('r2:')?'/api/avatar/'+(m.backendId||m.id):m.avatar, initials=esc((m.name||'Member').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase());return `<span aria-hidden="true" class="avatar avatarPhoto"><span class="avatarFallback">${initials}</span><img src="${esc(src)}" alt="" loading="lazy" onerror="this.remove()"></span>`} return originalAvatar(m||{id:0,name:'Member',pic:-1}) }
+document.addEventListener('error',event=>{if(event.target.matches?.('.avatarPhoto img'))event.target.remove()},true)
+avatar = function(m) { if(m?.avatar){const src=String(m.avatar).startsWith('r2:')?'/api/avatar/'+(m.backendId||m.id):m.avatar, initials=esc((m.name||'Member').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase());return `<span aria-hidden="true" class="avatar avatarPhoto"><span class="avatarFallback">${initials}</span><img src="${esc(src)}" alt="" loading="lazy"></span>`} return originalAvatar(m||{id:0,name:'Member',pic:-1}) }
 const originalBadge=badge
 // Account restrictions remain enforced by the API; display the actual status.
 function accountBadge(m) { return m.status==='active'?originalBadge(m):tag(m.status==='pending'?'Pending':m.status,'warn') }
@@ -112,7 +113,7 @@ memberForm = function(id) {
 }
 memberSheet = function(id) {
   const m=member(id); if(!m) throw Error('Member no longer available. Refresh the list.')
-  sheet('Member details','<div class="identity">'+avatar(m)+'<h2>'+esc(m.name)+'</h2><small>'+esc(m.code||'')+'</small>'+accountBadge(m)+'</div>'+kv('Email',m.email)+kv('Phone',m.phone||'Not added')+kv('Plan',plan(m.plan).name)+kv('Expiry',m.plan?full(m.end):'No plan assigned')+'<div class="pair memberActions gapTop">'+btn('edit:'+id,'Edit','Pencil','btn outline')+btn('renew:'+id,'Renew','Repeat2')+btn('memberQr:'+id,'Download member QR','QrCode','btn outline')+btn('deleteMember:'+id,'Delete permanently','Trash2','btn outline danger')+'</div>'+row('report:'+id,'CalendarDays','Attendance report')+row('check:'+id,'UserRoundCheck','Check in')+row('history:'+id,'History','Visit history')+row('invite:'+id,'Mail','Send account invitation')+row('status:'+id,'UserRound',m.status==='suspended'?'Activate account':'Suspend account'))
+  sheet('Member details','<div class="identity">'+avatar(m)+'<h2>'+esc(m.name)+'</h2><small>'+esc(m.code||'')+'</small>'+accountBadge(m)+'</div>'+kv('Email',m.email)+kv('Phone',m.phone||'Not added')+kv('Plan',plan(m.plan).name)+kv('Expiry',m.plan?full(m.end):'No plan assigned')+'<div class="pair memberActions gapTop">'+btn('edit:'+id,'Edit','Pencil','btn outline')+btn('renew:'+id,'Renew','Repeat2')+btn('memberQr:'+id,'Issue member QR','QrCode','btn outline')+btn('revokeQr:'+id,'Revoke QR','Shield','btn outline')+btn('deleteMember:'+id,'Delete permanently','Trash2','btn outline danger')+'</div>'+row('report:'+id,'CalendarDays','Attendance report')+row('check:'+id,'UserRoundCheck','Check in')+row('history:'+id,'History','Visit history')+row('invite:'+id,'Mail','Send account invitation')+row('status:'+id,'UserRound',m.status==='suspended'?'Activate account':'Suspend account'))
 }
 function attendanceReport(m,rows) { const month=today.slice(0,7),last=new Date(Number(month.slice(0,4)),Number(month.slice(5))-1+1,0).getDate(),present=new Set(rows.map(v=>v.date||v.gym_date).filter(d=>d?.startsWith(month))),cells=Array.from({length:last},(_,i)=>{const d=month+'-'+String(i+1).padStart(2,'0'),future=d>today;return `<span class="memberDay ${present.has(d)?'present':future?'future':'absent'}" title="${d}">${i+1}</span>`}).join('');return sheet(esc(m.name)+' · Attendance','<div class="attendanceSummary"><strong>'+present.size+'</strong><span>days present in '+esc(month)+'</span></div><div class="memberCalendar">'+cells+'</div><div class="calendarLegend"><span class="present">Present</span><span class="absent">Absent</span><span class="future">Future</span></div>') }
 renewForm = function(id) { const m=member(id); ui.renewID=id;sheet('Renew membership',form('renew:'+id,select('Choose a plan','renewPlan',db.plans.filter(p=>p.backendId&&!p.archived).map(p=>[p.id,p.name]),m.plan)+'<div id="estimate">'+estimate(m,m.plan)+'</div>','Confirm renewal')) }
@@ -122,10 +123,13 @@ planList = function() { const plans=db.plans.filter(p=>p.backendId&&!p.archived)
 checkSheet = function(id) { if(!id)return sheet('Manual check-in',search('checksearch','Find a member')+'<div id="options">'+checkOptions()+'</div>');const m=member(id);sheet('Manual check-in','<div class="miniuser">'+avatar(m)+'<h3>'+esc(m.name)+'</h3></div>'+form('check:'+id,'<p>Records attendance for today at the current time.</p>'+field('Reason','reason','','text','required maxlength="500"'),'Confirm check-in')) }
 qrValue = function() { if(!live.qr?.payload)throw Error('Generate a gym QR code first.');return live.qr.payload }
 const referenceQRPage=qrPage
-qrPage = function() { return live.qr?.payload?referenceQRPage():title('QR code','Gym check-in')+panel('No active QR code','<p>Generate a code for members to check in.</p>'+btn('generate','Generate QR code','QrCode','btn gapTop')) }
+qrPage = function() {
+  const poster = live.qr?.payload?referenceQRPage():title('QR code','Gym check-in')+panel('No active QR code','<p>Generate a code for members to check in.</p>'+btn('generate','Generate QR code','QrCode','btn gapTop'))
+  return panel('Member check-in',btn('camera','Scan member QR','Camera')+'<label class="field gapTop">Or choose a QR image<input id="member-qr-file" type="file" accept="image/png,image/jpeg,image/webp"></label>')+poster
+}
 qrSvg = function() { return live.svg||'' }
 profile = function() { const m=person();return title('Profile','',btn('editprofile','Edit profile','Pencil'))+panel('Account','<div class="identity">'+avatar(m)+'<h2>'+esc(m.name)+'</h2></div>'+kv('Email',m.email)+kv('Phone',m.phone||'Not added')+(db.gym?kv('Gym',db.gym):'')+row('password','LockKeyhole','Change password')+row('logout','LogOut','Sign out'),'','compact') }
-membership = function() {const m=me(),p=plan(m.plan);return title('My membership')+'<div class="memberPass"><div class="cardFace">'+brand()+'<div class="idOwner">'+avatar(m)+'<div class="grow"><h2>'+esc(m.name)+'</h2><small>'+esc(m.code||'')+'</small></div></div><div class="passDetails"><div class="grow"><small>Plan</small><strong>'+esc(p.name)+'</strong></div><div><small>Valid until</small><strong>'+(m.plan?full(m.end):'Not assigned')+'</strong></div></div></div>'+panel('Plan details',kv('Member since',full(m.joined))+kv('Plan price',money(p.price))+btn('request','Request renewal','Repeat2','btn wide gapTop'),accountBadge(m),'details')+'</div>'}
+membership = function() {const m=me(),p=plan(m.plan);return title('My membership')+'<div class="memberPass"><div class="cardFace">'+brand()+'<div class="idOwner">'+avatar(m)+'<div class="grow"><h2>'+esc(m.name)+'</h2><small>'+esc(m.code||'')+'</small></div></div><div class="passDetails"><div class="grow"><small>Plan</small><strong>'+esc(p.name)+'</strong></div><div><small>Valid until</small><strong>'+(m.plan?full(m.end):'Not assigned')+'</strong></div></div></div>'+panel('Plan details',kv('Member since',full(m.joined))+kv('Plan price',money(p.price))+btn('memberQr','Create my QR','QrCode','btn wide gapTop')+btn('request','Request renewal','Repeat2','btn wide gapTop'),accountBadge(m),'details')+'</div>'}
 function setupForm() {sheet(activation?'Activate account':'Set your password',form('setup',(activation?field('Temporary password','temp','','password','required autocomplete="one-time-code"'):'')+field('New password','password','','password','required minlength="10" maxlength="200" autocomplete="new-password"'),'Save password'))}
 async function avatarData(file) { if(!file||!file.size)return undefined; if(!/^image\/(jpeg|png|webp)$/.test(file.type))throw Error('Choose a JPG, PNG, or WebP image.'); if(file.size>8*1024*1024)throw Error('Profile images must be smaller than 8 MB.'); const image=await createImageBitmap(file),scale=Math.min(1,512/Math.max(image.width,image.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/webp',.82) }
 async function download(path,name) {
@@ -133,19 +137,84 @@ async function download(path,name) {
   const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
 }
 scanner = function() {return title('Scan to check in')+'<section class="card compact qrpanel"><div class="scanner">'+icon('ScanLine',92)+'</div><h2>'+esc(db.gym||'Gym Portal')+'</h2><p>Scan the gym QR code. An active membership and verified location are required.</p><div class="stack">'+btn('camera','Use camera','Camera')+form('scan-code',field('QR code value','payload','','text','required minlength="16" maxlength="256"'),'Verify code and location')+'</div></section>'}
-function attendanceConfirmation(result, already=false) { const m=result?.member||me(), v=result?.attendance||{}, at=result?.details?.checked_in_at||v.checked_in_at, time=result?.details?.check_time||localStamp(at).slice(11), date=(v.gym_date||localStamp(at).slice(0,10)); sheet(already?'Attendance already marked':'Attendance verified','<div class="attendanceVerified '+(already?'already':'')+'"><div class="verifyPhoto">'+avatar({...m,backendId:m.backendId||m.id})+'</div>'+(already?'<div class="infoMark">i</div>':'<div class="successMark">✓</div><span class="verifiedLabel">VERIFIED</span>')+'<h2>'+esc(m.name||'Member')+'</h2><p><strong>'+esc(already?'Your attendance has already been marked today.':'Attendance marked successfully.')+'</strong></p>'+kv('Member ID',m.code||'Not assigned')+kv('Date',date)+kv('Check-in time',time)+(m.validity?kv('Membership',m.validity):'')+'<button class="btn lime wide gapTop" data-a="go:home">Back to dashboard</button></div>') }
-async function checkIn(payload) {
-  try { const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));const result=await request('scan',{payload,lat:position.coords.latitude,lon:position.coords.longitude,accuracy:position.coords.accuracy,time:Date.now()});await refresh();attendanceConfirmation(result,false) }
-  catch(error) { if(error.code==='ATTENDANCE_ALREADY_MARKED'){attendanceConfirmation({member:me(),details:error.details},true);return} throw error }
+function attendanceConfirmation(result, already=false) {
+  const m=result.member, v=result.attendance||{}, at=result.details?.checked_in_at||v.checked_in_at
+  const photo=avatar({...m,pic:-1,avatar:m.avatar?'/api/avatar/'+encodeURIComponent(m.id):null})
+  const mark=already?'<div class="infoMark">i</div>':'<div class="successMark">✓</div><span class="verifiedLabel">VERIFIED</span>'
+  sheet(already?'Attendance already marked':'Attendance recorded',
+    '<div class="attendanceVerified '+(already?'already':'')+'"><div class="verifyPhoto">'+photo+'</div>'+mark+
+    '<h2>'+esc(m.name)+'</h2>'+kv('Member ID',m.code||'Not assigned')+kv('Date',localStamp(at).slice(0,10))+
+    kv('Check-in time',result.details?.check_time||localStamp(at).slice(11))+(m.validity?kv('Membership',m.validity):'')+
+    btn('go:home','Back to dashboard','','btn lime wide gapTop')+'</div>')
 }
+let checkingIn=false
+async function checkIn(payload) {
+  if(checkingIn)return
+  checkingIn=true
+  try {
+    let result
+    if(owner()) result=await request('scanMember',{memberToken:payload})
+    else {
+      const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}))
+      result=await request('scan',{payload,lat:position.coords.latitude,lon:position.coords.longitude,accuracy:position.coords.accuracy,time:Date.now()})
+    }
+    if(result.verified!==true||result.status!=='recorded'||!result.attendance?.id||!result.member?.id||result.attendance.member_id!==result.member.id)throw Error('Attendance could not be confirmed. Check the attendance log.')
+    attendanceConfirmation(result)
+    await refresh().catch(()=>notify('Attendance saved. Refresh to update the dashboard.'))
+  } catch(error) {
+    if(error.code==='ATTENDANCE_ALREADY_MARKED'&&error.details?.member)attendanceConfirmation({member:error.details.member,details:error.details},true)
+    else throw error
+  } finally {checkingIn=false}
+}
+async function decodeFrame(source,canvas) {
+  const w=source.videoWidth||source.width,h=source.videoHeight||source.height
+  if(!w||!h)return ''
+  const scale=Math.min(1,1024/Math.max(w,h))
+  canvas.width=Math.max(1,Math.round(w*scale))
+  canvas.height=Math.max(1,Math.round(h*scale))
+  const ctx=canvas.getContext('2d',{willReadFrequently:true})
+  ctx.drawImage(source,0,0,canvas.width,canvas.height)
+  return window.decodeGymQr(ctx.getImageData(0,0,canvas.width,canvas.height))
+}
+document.addEventListener('change',async event=>{
+  const input=event.target
+  if(input.id!=='member-qr-file'||!input.files[0])return
+  const file=input.files[0]
+  input.value=''
+  try {
+    if(file.size>8*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Select a PNG, JPEG or WebP up to 8 MB.')
+    const bitmap=await createImageBitmap(file)
+    const token=await decodeFrame(bitmap,document.createElement('canvas')).finally(()=>bitmap.close())
+    if(!token)throw Error('No QR code found. Choose a clearer image.')
+    if(input.isConnected&&owner())await checkIn(token)
+  } catch(error){notify(error.message)}
+})
 startCam = async function() {
+  if(checkingIn)return
   if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera requires HTTPS and permission.')
-  if(!window.BarcodeDetector)throw Error('QR scanning is not supported in this browser. Scan with your phone camera and enter the code value below.')
-  sheet('Scan gym code','<video id="live-camera" playsinline muted style="width:100%;border-radius:var(--r)"></video><p class="hint">Point your camera at the gym QR code.</p>')
-  cam=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})
-  const video=$('#live-camera');if(!video){cam.getTracks().forEach(t=>t.stop());cam=null;return}video.srcObject=cam;await video.play()
-  const detector=new BarcodeDetector({formats:['qr_code']})
-  const frame=async()=>{if(!cam||!video.isConnected)return;try{const codes=await detector.detect(video);if(codes[0]){closeSheet();await checkIn(codes[0].rawValue);return}setTimeout(frame,150)}catch(error){closeSheet();notify(error.message||'Unable to scan QR code.')}};frame()
+  sheet(owner()?'Scan member QR':'Scan gym code','<video id="live-camera" playsinline muted style="width:100%;border-radius:var(--r)"></video><p class="hint">Keep the entire QR code in view.</p>')
+  const video=$('#live-camera'),canvas=document.createElement('canvas')
+  let stream
+  try {
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})
+    if(!video.isConnected)return
+    cam=stream
+    video.srcObject=stream
+    await video.play()
+    while(video.isConnected&&cam===stream){
+      if(!stream.active)throw Error('Camera disconnected.')
+      const token=await decodeFrame(video,canvas)
+      if(!video.isConnected||cam!==stream)return
+      if(token){closeSheet();await checkIn(token);return}
+      await new Promise(resolve=>setTimeout(resolve,160))
+    }
+  } catch(error){
+    if(video.isConnected)closeSheet()
+    throw error
+  } finally {
+    stream?.getTracks().forEach(track=>track.stop())
+    if(cam===stream)cam=null
+  }
 }
 async function togglePush() {if(live.deviceEnabled){await mutate('push',{token:''},'Notifications disabled');return}if(!live.firebase||!live.vapid)throw Error('Push notifications are not configured for this gym.');const token=await window.algionsPushToken(live.firebase,live.vapid);await mutate('push',{token},'Notifications enabled')}
 function messagesPage() {
@@ -159,7 +228,7 @@ act = async function(action) {
   const [a,id='']=action.split(':'),m=member(id)
   try {
     if(a==='popupManager'){await popupManager();return}
-    const postActions=['logout','refresh','replaceYes','generate','retry','read','notice','deleteNotice','publish','request','push','statusYes','inviteYes','qrfile','memberQr','file','camera','location','mapSave','campaign','editCampaign','deleteCampaign','deleteCampaignYes']
+    const postActions=['logout','refresh','replaceYes','generate','retry','read','notice','deleteNotice','publish','request','push','statusYes','inviteYes','qrfile','issueQr','revokeQrYes','file','location','mapSave','campaign','editCampaign','deleteCampaign','deleteCampaignYes']
     if(postActions.includes(a))requestBusy=true
     if(a==='switch'||a==='simulate'||a==='scanconfirm'||a==='reset'||a==='resetYes'||a==='restore')throw Error('This action is not available on a live account.')
     if(a==='logout'){await request('logout',{});live=null;memberIds.clear();planIds.clear();db=emptyState();go('login');return}
@@ -168,7 +237,15 @@ act = async function(action) {
     if(a==='replace'){confirmSheet('Replace QR code?','The current code will stop working. Display the new code after replacement.','replaceYes','Replace');return}
     if(a==='replaceYes'||a==='generate'){await mutate(a==='generate'?'generate':'replace',{},'QR code ready');return}
     if(a==='qrfile'){await download('qr/'+id,'gym-qr.'+id);return}
-    if(a==='memberQr'){if(!m?.backendId)throw Error('Member QR is unavailable.');await download('member-qr/'+m.backendId+'/png','member-qr-'+(m.code||id)+'.png');return}
+    if(a==='memberQr'){confirmSheet('Create member QR?','This replaces the previous code. Save the new image and keep it private.','issueQr:'+id,'Create QR');return}
+    if(a==='revokeQr'){confirmSheet('Revoke member QR?','Only an owner can issue a new code after revocation.','revokeQrYes:'+id,'Revoke');return}
+    if(a==='revokeQrYes'){await request('revokeMemberQr',{id:m.backendId});closeSheet();notify('Member QR revoked.');return}
+    if(a==='issueQr'){
+      const result=await request('memberQr',owner()?{id:m.backendId}:{})
+      const src=esc(result.image)
+      sheet('Member QR','<img id="personal-qr" style="width:100%" alt="Personal check-in QR" src="'+src+'"><p>Expires '+esc(full(result.expires_at.slice(0,10)))+'</p><a class="btn wide" download="member-qr.png" href="'+src+'">Save QR image</a>')
+      return
+    }
     if(a==='file'){await download('export/'+id.toLowerCase()+'?type='+encodeURIComponent(ui.report||'Attendance'),'attendance-'+today()+'.'+id.toLowerCase());return}
     if(a==='read'){await mutate('read',{},'Marked all as read');return}
     if(a==='notice'){const n=db.inbox.find(n=>n.id===id);if(!n)return;await request('read',{id});await refresh();if(owner()&&n.target_path?.startsWith('member:')){const target=db.members.find(x=>x.backendId===n.target_path.slice(7));closeSheet();if(target){memberSheet(target.id);return}}render();sheet(n.title,'<div class="reading"><p>'+esc(n.body)+'</p><small>'+when(n.when)+'</small></div><div class="pair gapTop">'+(n.deleted_at?tag('In history'):btn('deleteNotice:'+id,'Delete notification','Trash2','btn outline'))+'</div>');return}
@@ -229,7 +306,7 @@ render=function(){baseRender();if(page!=='login'){for(const node of app.querySel
 document.addEventListener('click',event=>{const map=event.target.closest?.('[data-map]');if(!map)return;const rect=map.getBoundingClientRect(),x=(event.clientX-rect.left)/rect.width-.5,y=(event.clientY-rect.top)/rect.height-.5,lat=locationNumber(map.dataset.lat,20)-y*.017,lon=locationNumber(map.dataset.lon,78)+x*.026/Math.max(.2,Math.cos(locationNumber(map.dataset.lat,20)*Math.PI/180));pickedLocation={lat,lon};map.dataset.lat=lat;map.dataset.lon=lon;const coords=$('#mapCoords');if(coords)coords.textContent=`${lat.toFixed(6)}, ${lon.toFixed(6)}`})
 const dashboardHome = home
 home = function() {
-  return dashboardHome() + panel('Opening advertisement',btn('popupManager','Manage popup','Megaphone','btn outline'),'','gapTop')
+  return dashboardHome() + btn('camera','Scan member QR','Camera','btn gapTop') + panel('Opening advertisement',btn('popupManager','Manage popup','Megaphone','btn outline'),'','gapTop')
 }
 async function popupManager() {
   const {popup} = await request('popup?preview=1')

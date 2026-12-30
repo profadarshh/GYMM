@@ -19,10 +19,18 @@ export async function action(req, res) {
     const context = { q, a, admin, log, b, id, op, sid: req.sid }
     if (['logout', 'password', 'profile', 'renewalRequest'].includes(op)) return updateAccount(context)
     if (['push', 'read', 'deleteNotification'].includes(op)) return updatePreferences(context)
+    if (op === 'memberQr' || op === 'replaceMemberQr') {
+      check(admin || (op === 'memberQr' && (!id || id === a.id)), 'Owner only', 403)
+      const result = await createMemberQr(q, admin ? id : a.id, admin)
+      await log(result.member_id)
+      return result
+    }
     check(admin || op === 'scan', 'Owner only', 403)
-    if (op === 'memberQr') return createMemberQr(q, id, false)
-    if (op === 'replaceMemberQr') return createMemberQr(q, id, true)
-    if (op === 'revokeMemberQr') return revokeMemberQr(q, id)
+    if (op === 'revokeMemberQr') {
+      await revokeMemberQr(q, id)
+      await log(id)
+      return
+    }
     if (['announce', 'retry', 'ad', 'archiveAd', 'editAnnouncement', 'deleteAnnouncement'].includes(op)) return manageDelivery(context)
     const [g] = await q('select *,current_date today from gym_settings')
     context.g = g
