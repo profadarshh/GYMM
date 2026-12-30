@@ -6,7 +6,7 @@ function emptyState() {
     dark: !!preferences.dark, accent: preferences.accent || 'iron', still: !!preferences.still,
     alerts: preferences.alerts !== false, logs: [], inbox: [], messages: [], deliveries: [], radius: 120 }
 }
-let live, requestBusy = false, setupToken = '', activation = false
+let live, requestBusy = false, setupToken = '', activation = false, pickedLocation = null
 const memberIds = new Map(), planIds = new Map()
 function numberId(map, id, first) { if (!map.has(id)) map.set(id, first + map.size); return map.get(id) }
 function localStamp(value) {
@@ -51,6 +51,18 @@ function settingsBody(changes={}) {
   const g=live.gym
   return {name:g.name,address:g.address||'',contact:g.contact||'',lat:g.latitude??'',lon:g.longitude??'',radius:g.radius_m,accuracy:g.accuracy,reminders:g.reminders,...changes}
 }
+function locationNumber(value, fallback) { const n=Number(value); return Number.isFinite(n)?n:fallback }
+function mapTiles(lat,lon,zoom=15) {
+  const scale=2**zoom, x=(lon+180)/360*scale, y=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*scale, tx=Math.floor(x),ty=Math.floor(y)
+  return {zoom,tx,ty}
+}
+function mapPicker(lat,lon) {
+  const m=mapTiles(lat,lon), tiles=[]
+  for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++)tiles.push(`<img src="https://tile.openstreetmap.org/${m.zoom}/${m.tx+x}/${m.ty+y}.png" alt="" loading="lazy" draggable="false" style="left:${(x+1)*256}px;top:${(y+1)*256}px">`)
+  return `<section class="locationPicker"><div class="mapCanvas" data-map data-lat="${lat}" data-lon="${lon}" data-zoom="${m.zoom}">${tiles.join('')}<span class="mapPin" aria-hidden="true">${icon('MapPin',28)}</span></div><p class="hint">Tap the map to place the gym marker, or use your current location.</p><div class="pair"><button type="button" class="btn outline" data-a="location">${icon('LocateFixed',17)}Use current location</button><button type="button" class="btn" data-a="mapSave">Use this location</button></div><p id="mapCoords" class="hint">${lat.toFixed(6)}, ${lon.toFixed(6)}</p></section>`
+}
+function locationPicker(lat,lon) { pickedLocation={lat,lon}; sheet('Choose gym location',mapPicker(lat,lon)) }
+function currentPosition() { return new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(p=>resolve({lat:p.coords.latitude,lon:p.coords.longitude}),reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0})) }
 const originalGo=go, originalRender=render, originalLogin=login, originalAct=act, originalSubmit=submit, originalShell=shell, originalSettings=settings, originalMemberHome=memberHome
 go = function(p,opts={},fromBack=false) {
   originalGo(p,opts,fromBack)
@@ -125,7 +137,7 @@ act = async function(action) {
   if(requestBusy)return
   const [a,id='']=action.split(':'),m=member(id)
   try {
-    const postActions=['logout','refresh','replaceYes','generate','retry','read','notice','publish','request','push','statusYes','inviteYes','qrfile','file','camera']
+    const postActions=['logout','refresh','replaceYes','generate','retry','read','notice','publish','request','push','statusYes','inviteYes','qrfile','file','camera','location','mapSave']
     if(postActions.includes(a))requestBusy=true
     if(a==='switch'||a==='simulate'||a==='scanconfirm'||a==='reset'||a==='resetYes'||a==='restore')throw Error('This action is not available on a live account.')
     if(a==='logout'){await request('logout',{});live=null;memberIds.clear();planIds.clear();db=emptyState();go('login');return}
@@ -144,7 +156,10 @@ act = async function(action) {
     if(a==='push'){await togglePush();return}
     if(a==='camera'){await startCam();return}
     if(a==='correct'){const v=db.visits.find(v=>v.id===id);sheet('Edit check-in',form('correct:'+id,field('Time','at',v.at,'time')+field('Reason','reason','','text','required'),'Save changes'));return}
-    if(a==='radius'||a==='gym'){const g=live.gym;sheet('Gym settings',form('gym',field('Gym name','name',g.name)+field('Address','address',g.address||'','text','')+field('Contact','contact',g.contact||'','text','')+field('Latitude','lat',g.latitude??'','number','step="any"')+field('Longitude','lon',g.longitude??'','number','step="any"')+field('Radius (metres)','radius',g.radius_m,'number','required min="10" max="2000"')+field('Maximum GPS error (metres)','accuracy',g.accuracy,'number','required min="1" max="500"')+field('Reminder days','reminders',g.reminders),'Save settings'));return}
+    if(a==='radius'||a==='gym'){const g=live.gym,lat=locationNumber(pickedLocation?.lat??g.latitude,20),lon=locationNumber(pickedLocation?.lon??g.longitude,78);sheet('Gym settings',form('gym',field('Gym name','name',g.name)+field('Address','address',g.address||'','text','')+field('Contact','contact',g.contact||'','text','')+'<div class="locationTools"><span><strong>Gym location</strong><small>Select the point used for member check-ins.</small></span>'+btn('location','Use current location','LocateFixed','btn outline')+btn('map','Pick on map','Map','btn outline')+'</div>'+field('Latitude','lat',lat,'number','step="any" readonly')+field('Longitude','lon',lon,'number','step="any" readonly')+field('Radius (metres)','radius',g.radius_m,'number','required min="10" max="2000"')+field('Maximum GPS error (metres)','accuracy',g.accuracy,'number','required min="1" max="500"')+field('Reminder days','reminders',g.reminders),'Save settings'));return}
+    if(a==='map'){const g=live.gym;locationPicker(locationNumber(pickedLocation?.lat??g.latitude,20),locationNumber(pickedLocation?.lon??g.longitude,78));return}
+    if(a==='location'){const position=await currentPosition();locationPicker(position.lat,position.lon);return}
+    if(a==='mapSave'){if(!pickedLocation)throw Error('Select a location on the map first.');requestBusy=false;closeSheet();act('gym');return}
     if(a==='editprofile'){sheet('Edit profile',form('profile',field('Name','name',live.a.name)+field('Phone','phone',live.a.phone||'','tel','required'),'Save profile'));return}
     if(a==='password'){sheet('Change password',form('password',field('Current password','current','','password')+field('New password','password','','password','required minlength="10" maxlength="200"'),'Save password'));return}
     if(a==='status'||a==='invite'){confirmSheet(a==='invite'?'Send account invitation?':'Change account status?',a==='invite'?'An account email will be sent to this member.':'This changes access and revokes existing sessions.',(a==='invite'?'inviteYes:':'statusYes:')+id,'Confirm');return}
@@ -179,6 +194,7 @@ submit = async function(f) {
 // Remove residual demo text/IDs without changing the reference layout or assets.
 const baseRender=render
 render=function(){baseRender();if(page!=='login'){for(const node of app.querySelectorAll('small')){const match=node.textContent.match(/^AG-(\d+)/);if(match){const m=member(match[1]);if(m?.code)node.textContent=node.textContent.replace(match[0],m.code)}}}}
+document.addEventListener('click',event=>{const map=event.target.closest?.('[data-map]');if(!map)return;const rect=map.getBoundingClientRect(),x=(event.clientX-rect.left)/rect.width-.5,y=(event.clientY-rect.top)/rect.height-.5,lat=locationNumber(map.dataset.lat,20)-y*.017,lon=locationNumber(map.dataset.lon,78)+x*.026/Math.max(.2,Math.cos(locationNumber(map.dataset.lat,20)*Math.PI/180));pickedLocation={lat,lon};map.dataset.lat=lat;map.dataset.lon=lon;const coords=$('#mapCoords');if(coords)coords.textContent=`${lat.toFixed(6)}, ${lon.toFixed(6)}`})
 async function boot() {
   const hash=location.hash.match(/^#(activation|reset)=(.+)$/)
   if(hash){setupToken=decodeURIComponent(hash[2]);activation=hash[1]==='activation';history.replaceState({},'', '/login')}

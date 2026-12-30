@@ -1,3 +1,12 @@
 @import './reference.css';
 /* The original reference owns layout, colors, assets and responsive rules. */
 #app:empty::before { content: 'Loading your gym…'; display: block; padding: var(--pad, 24px); }
+.locationTools { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:4px 0 14px; }
+.locationTools > span { flex:1 1 220px; min-width:0; }
+.locationTools strong, .locationTools small { display:block; }
+.locationTools small { color:var(--muted); margin-top:3px; }
+.mapCanvas { position:relative; width:100%; height:300px; overflow:hidden; border-radius:var(--r); background:var(--soft); cursor:crosshair; touch-action:none; }
+.mapCanvas img { position:absolute; width:256px; height:256px; max-width:none; user-select:none; pointer-events:none; }
+.mapPin { position:absolute; left:50%; top:50%; transform:translate(-50%,-100%); color:var(--accent); filter:drop-shadow(0 2px 2px rgb(0 0 0 / .35)); pointer-events:none; }
+.mapPin svg { fill:var(--surface); stroke:currentColor; }
+.locationPicker .pair { flex-wrap:wrap; }
