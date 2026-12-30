@@ -30,7 +30,7 @@ export function GymApp() {
     }
     if (!document.querySelector('script[data-gym-runtime]')) {
       const script = document.createElement('script')
-      script.src = '/gym-runtime.js'
+      script.src = `/gym-runtime.js?v=${Date.now()}`
       script.dataset.gymRuntime = 'true'
       script.onerror = () => { const root=document.getElementById('app'); if(root) root.textContent='Unable to load the app. Please refresh.' }
       document.body.appendChild(script)
