@@ -20,7 +20,7 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  for(let i=0;i<100;i++){try{if((await fetch(origin+'/api/health')).ok)break}catch{}await new Promise(r=>setTimeout(r,100))}
  const readiness=await fetch(origin+'/healthz')
  assert.equal(readiness.status,200)
- assert.equal(await readiness.text(),'OK')
+ assert.deepEqual(await readiness.json(),{status:'ok'})
  assert.equal(readiness.headers.get('cache-control'),'no-store')
  let cookie=''
  async function api(path,body,status=200,source=origin){

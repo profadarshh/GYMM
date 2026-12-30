@@ -36,7 +36,8 @@ export function bucketLimit({ capacity, refillPerSecond, name = 'global' }) {
         return
       }
     }
-    let b = buckets.get(key)
+    const bucketKey = name + ':' + key
+    let b = buckets.get(bucketKey)
     if (!b) b = { tokens: capacity, at: now }
     b.tokens = Math.min(capacity, b.tokens + ((now - b.at) / 1000) * refillPerSecond)
     b.at = now
@@ -47,7 +48,7 @@ export function bucketLimit({ capacity, refillPerSecond, name = 'global' }) {
       return
     }
     b.tokens -= 1
-    buckets.set(key, b)
+    buckets.set(bucketKey, b)
     next()
   }
 }
