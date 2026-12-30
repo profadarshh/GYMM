@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=https://render.com/schema/render.yaml.json
-# Full-stack app. Use the repository root so Next, npm and migrations are available.
+# API-only service. The Next.js frontend is deployed separately on gym.algions.com.
 services:
   - type: web
     name: muscle-factory-api
