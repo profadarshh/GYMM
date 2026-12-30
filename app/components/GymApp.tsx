@@ -4,6 +4,7 @@ import { StartupSplash } from './StartupSplash'
 
 declare global {
   interface Window {
+    decodeGymQr: (pixels: ImageData) => Promise<string>
     algionsPushToken: (config: Record<string,string>, vapid: string) => Promise<string>
     __gymStartup?: { stage: (value: 1 | 2 | 3 | 4) => void; identity: (name?: unknown) => void; fail: (error: unknown) => void }
   }
@@ -16,6 +17,8 @@ export function GymApp() {
   const [blocked, setBlocked] = useState(true)
   const [hidden, setHidden] = useState(false)
   useEffect(() => {
+    window.decodeGymQr = async ({ data, width, height }) =>
+      (await import('jsqr')).default(data, width, height)?.data || ''
     const controller = new AbortController()
     async function ready() {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(6000)])

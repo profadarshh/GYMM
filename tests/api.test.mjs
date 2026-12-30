@@ -41,7 +41,8 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  const gps={lat:22,lon:78,accuracy:15}
  await api('settings',{...gps,name:'Muscle Factory',radius:120,reminders:'7,1,0'})
  await api('plan',{name:'Monthly',price:1200,unit:'Months',duration:1})
- const {plans:[{id:plan}],gym:{today:start}}=await state()
+ const {plans,gym:{today:start}}=await state()
+ const {id:plan}=plans.find(p=>p.name==='Monthly')
  const details={email,name:'Test',phone:'9000000001',notes:'private',plan,start}
  await api('create',details)
  assert.equal((await db.query("select count(*)::int n from delivery_jobs where channel='email' and payload->>'id'=(select id::text from accounts where email=$1)",[email])).rows[0].n,1)

@@ -2,11 +2,11 @@ import { defineConfig, devices } from '@playwright/test'
 
 export default defineConfig({
   testDir: './tests/e2e',
-  testMatch: process.env.GYM_POPUP_QA === '1' ? '**/popup.integration.mjs' : '**/*.spec.mjs',
+  testMatch: process.env.GYM_QR_QA === '1' ? '**/qr.integration.mjs' : process.env.GYM_POPUP_QA === '1' ? '**/popup.integration.mjs' : '**/*.spec.mjs',
   timeout: 30_000,
   expect: { timeout: 5_000 },
   fullyParallel: true,
-  workers: process.env.GYM_POPUP_QA === '1' ? 1 : undefined,
+  workers: process.env.GYM_QR_QA === '1' || process.env.GYM_POPUP_QA === '1' ? 1 : undefined,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   reporter: [['html', { outputFolder: 'playwright-report', open: 'never' }], ['list']],

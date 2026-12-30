@@ -3,7 +3,7 @@ const backendOrigin = configuredBackendOrigin?.replace(/\/$/, '') || ''
 const frontendOrigin = process.env.APP_URL || 'https://gym.algions.com'
 const internalApiSecret = process.env.INTERNAL_API_SECRET || ''
 const allowedGet = new Set(['health', 'public-config', 'state', 'notifications', 'popup'])
-const allowedPost = new Set(['logout', 'password', 'profile', 'renewalRequest', 'push', 'read', 'deleteNotification', 'announce', 'retry', 'ad', 'archiveAd', 'editAnnouncement', 'deleteAnnouncement', 'scan', 'manual', 'correct', 'create', 'edit', 'renew', 'extend', 'assign', 'status', 'invite', 'deleteMember', 'settings', 'test', 'generate', 'replace', 'revoke', 'plan', 'export'])
+const allowedPost = new Set(['logout', 'password', 'profile', 'renewalRequest', 'push', 'read', 'deleteNotification', 'announce', 'retry', 'ad', 'archiveAd', 'editAnnouncement', 'deleteAnnouncement', 'scan', 'scanMember', 'memberQr', 'replaceMemberQr', 'revokeMemberQr', 'manual', 'correct', 'create', 'edit', 'renew', 'extend', 'assign', 'status', 'invite', 'deleteMember', 'settings', 'test', 'generate', 'replace', 'revoke', 'plan', 'export'])
 
 function allowed(path: string[], method: string) {
   if (path.length === 1 && method === 'POST' && ['popup','popup-upload'].includes(path[0])) return true
@@ -17,7 +17,7 @@ function allowed(path: string[], method: string) {
 
 async function proxy(request: Request, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params
-  if (request.method === 'POST' && path[0].startsWith('popup')) {
+  if (request.method === 'POST' && (path[0].startsWith('popup') || ['scanMember','memberQr','replaceMemberQr','revokeMemberQr'].includes(path[0]))) {
     if (request.headers.get('origin') !== frontendOrigin) return new Response(null, {status:403})
     if (Number(request.headers.get('content-length')) > 5242880) return new Response(null, {status:413})
   }
