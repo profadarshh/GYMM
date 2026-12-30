@@ -5,7 +5,11 @@ create table if not exists session_revocations (
   created_at timestamptz not null default now()
 );
 create index if not exists session_revocations_created_idx on session_revocations(created_at);
-create or replace view roster as
+-- The roster view was created by earlier releases with different column
+-- ordering. Recreate this derived view so PostgreSQL never attempts to rename
+-- or drop existing view columns during deployment. No table data is removed.
+drop view if exists roster;
+create view roster as
 select a.id,a.code,a.email,a.name,a.phone,a.notes,a.status,a.created_at,a.push,
   m.plan_name plan,m.plan_id,m.starts_on,m.expires_on,
   case when m.id is null then 'Unassigned' when m.starts_on>current_date then 'Upcoming' when m.expires_on<current_date then 'Expired' when m.expires_on<=current_date+30 then 'Expiring soon' else 'Active' end validity,
