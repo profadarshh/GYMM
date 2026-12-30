@@ -18,7 +18,7 @@ save = function () {
   try { localStorage.setItem('algions-preferences', JSON.stringify({dark:db.dark,accent:db.accent,still:db.still,alerts:db.alerts})) } catch {}
 }
 async function request(path, body) {
-  const response = await fetch('/api/'+path, {method:body===undefined?'GET':'POST',credentials:'same-origin',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(30000)})
+  const response = await fetch('/api/'+path, {method:body===undefined?'GET':'POST',credentials:'same-origin',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(12000)})
   const data = await response.json().catch(()=>({}))
   if (!response.ok) {
     if (response.status===401 && !path.startsWith('auth/')) { db.role='guest'; page='login'; render(); history.replaceState({},'', '/login') }

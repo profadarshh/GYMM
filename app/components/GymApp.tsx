@@ -16,7 +16,7 @@ export function GymApp() {
       retry.onclick = () => window.location.reload()
       root.append(message, retry)
     }
-    const loadTimer = window.setTimeout(showLoadError, 15000)
+    const loadTimer = window.setTimeout(showLoadError, 10000)
     window.algionsPushToken = async (config, vapid) => {
       if (!('Notification' in window) || await Notification.requestPermission() !== 'granted') throw Error('Allow notifications to enable alerts.')
       const { initializeApp, getApps } = await import('firebase/app')
