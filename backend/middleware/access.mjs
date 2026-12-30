@@ -1,4 +1,5 @@
-import { env, prod, lan, origin } from '../config.mjs'
+import { timingSafeEqual } from 'node:crypto'
+import { env, prod, lan, origin, internalApiSecret } from '../config.mjs'
 import { digest } from '../security.mjs'
 const buckets = new Map()
 export function bucketLimit({ capacity, refillPerSecond }) {
@@ -29,6 +30,11 @@ export function checkHost(req, res, next) {
 }
 export function apiAccess(req, res, next) {
   res.set('Cache-Control', 'no-store')
+  const supplied = req.get('x-internal-api-secret') || ''
+  const expectedBytes = Buffer.from(internalApiSecret), suppliedBytes = Buffer.from(supplied)
+  const serviceAuthorized = expectedBytes.length > 0 && expectedBytes.length === suppliedBytes.length && timingSafeEqual(expectedBytes, suppliedBytes)
+  if (prod && !serviceAuthorized)
+    return res.status(403).json({ code: 'SERVICE_AUTH_REQUIRED', error: 'Service authorization required' })
   const allowed = lan && req.secure ? lan : origin
   if (req.method !== 'GET' && (req.get('origin') !== allowed || !req.is('json'))) return res.sendStatus(403)
   req.sid = digest(req.headers.cookie?.match(/(?:^|; )gym=([a-f0-9]{64})(?:;|$)/)?.[1] || '')

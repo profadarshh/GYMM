@@ -1,13 +1,28 @@
-const backendOrigin = (process.env.BACKEND_API_ORIGIN || 'https://apii.algions.com').replace(/\/$/, '')
+const backendOrigin = (process.env.BACKEND_API_URL || process.env.BACKEND_API_ORIGIN || 'https://apii.algions.com').replace(/\/$/, '')
 const frontendOrigin = process.env.APP_URL || 'https://gym.algions.com'
+const internalApiSecret = process.env.INTERNAL_API_SECRET || ''
+const allowedGet = new Set(['health', 'public-config', 'state', 'notifications'])
+const allowedPost = new Set(['logout', 'password', 'profile', 'renewalRequest', 'push', 'read', 'deleteNotification', 'announce', 'retry', 'ad', 'archiveAd', 'editAnnouncement', 'deleteAnnouncement', 'scan', 'manual', 'correct', 'create', 'edit', 'renew', 'extend', 'assign', 'status', 'invite', 'deleteMember', 'settings', 'test', 'generate', 'replace', 'revoke', 'plan', 'export'])
+
+function allowed(path: string[], method: string) {
+  if (path.length === 2 && path[0] === 'auth' && ['login', 'forgot', 'setup'].includes(path[1])) return method === 'POST'
+  if (path.length === 2 && path[0] === 'avatar') return method === 'GET'
+  if (path.length === 2 && path[0] === 'qr' && ['pdf', 'png', 'svg'].includes(path[1])) return method === 'GET'
+  if (path.length !== 1) return false
+  return method === 'GET' ? allowedGet.has(path[0]) : method === 'POST' && allowedPost.has(path[0])
+}
 
 async function proxy(request: Request, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params
+  if (!allowed(path, request.method)) return Response.json({ code: 'NOT_FOUND', error: 'Not found' }, { status: 404 })
+  if (process.env.NODE_ENV === 'production' && !internalApiSecret) return Response.json({ code: 'GATEWAY_MISCONFIGURED', error: 'Gateway unavailable' }, { status: 503 })
   const target = `${backendOrigin}/api/${path.map(segment => encodeURIComponent(segment)).join('/')}${new URL(request.url).search}`
   const headers = new Headers(request.headers)
   headers.delete('host')
   headers.delete('content-length')
+  headers.delete('x-internal-api-secret')
   headers.set('origin', frontendOrigin)
+  if (internalApiSecret) headers.set('x-internal-api-secret', internalApiSecret)
   const response = await fetch(target, {
     method: request.method,
     headers,

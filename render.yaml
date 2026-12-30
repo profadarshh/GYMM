@@ -8,7 +8,7 @@ services:
     plan: free
     region: singapore
     autoDeployTrigger: "off"
-    buildCommand: npm ci --include=dev && npm run build && node --check backend/server.mjs
+    buildCommand: npm ci --include=dev && node --check backend/server.mjs
     startCommand: npm start
     healthCheckPath: /healthz
     envVars:
@@ -28,6 +28,8 @@ services:
         value: Muscle Factory
       # Vercel's stable production origin, HTTPS with no trailing slash.
       - key: APP_URL
+        sync: false
+      - key: INTERNAL_API_SECRET
         sync: false
       # Neon (or another PostgreSQL provider) connection URI. Use port 5432;
       # DATABASE_CA_FILE is optional and only needed for a private/custom CA.

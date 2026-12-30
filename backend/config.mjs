@@ -16,6 +16,7 @@ if (
 )
   throw Error('Check private LAN origin')
 export const linkOrigin = lan || origin
+export const internalApiSecret = env.INTERNAL_API_SECRET || ''
 export const transport = env.EMAIL_TRANSPORT || (prod ? 'brevo' : 'mailpit')
 if (!['brevo', 'mailpit'].includes(transport) || (prod && transport !== 'brevo'))
   throw Error('Check EMAIL_TRANSPORT')
@@ -57,6 +58,6 @@ if (
   !env.DATABASE_URL ||
   !origin ||
   new URL(origin).origin !== origin ||
-  (prod && !origin.startsWith('https://'))
+  (prod && (!origin.startsWith('https://') || !internalApiSecret))
 )
-  throw Error('Check DATABASE_URL and APP_URL')
+  throw Error('Check DATABASE_URL, APP_URL and INTERNAL_API_SECRET')
