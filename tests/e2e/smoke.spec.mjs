@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 
 test('startup renders a usable shell and does not expose a branded default', async ({ page }) => {
+  await page.route('https://challenges.cloudflare.com/**', route => route.abort())
   const consoleErrors = []
   page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()) })
   await page.goto('/login', { waitUntil: 'domcontentloaded' })

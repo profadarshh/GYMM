@@ -123,7 +123,7 @@ for (const role of ['Owner', 'Member']) {
 
 test('recovery retries script failures, fits a phone and discards spent tokens', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
-  await fixture(page, 2)
+  await fixture(page, 3)
   await page.getByText('Retry security check').click()
   await expect(page.getByText('Security check complete.')).toBeVisible()
   await page.getByRole('button', { name: 'Forgot password?' }).click()
@@ -145,7 +145,9 @@ test('recovery retries script failures, fits a phone and discards spent tokens',
   await expect(page.locator('.turnstileBox')).toHaveAttribute('data-size', 'flexible')
 })
 
-test('mobile login reconnects, invalidates expired tokens and retries after a rejected login', async ({ page }) => {
+test('mobile login reconnects, invalidates expired tokens and retries after a rejected login', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 412, height: 915 })
   await fixture(page, 1)
   const submit = page.getByRole('button', { name: 'Sign in as owner' })
@@ -155,7 +157,9 @@ test('mobile login reconnects, invalidates expired tokens and retries after a re
   await page.evaluate(() => window.challenge['expired-callback']())
   await expect(submit).toBeDisabled()
   await page.getByText('Retry security check').click()
-  await page.route('**/api/auth/login', route => route.fulfill({ status: 401, json: { error: 'Invalid sign-in' } }))
+  await page.route('**/api/auth/login', (route) =>
+    route.fulfill({ status: 401, json: { error: 'Invalid sign-in' } }),
+  )
   await page.locator('[name=email]').fill(member.email)
   await page.locator('[name=password]').fill('fixture')
   await submit.click()
@@ -165,6 +169,59 @@ test('mobile login reconnects, invalidates expired tokens and retries after a re
     await page.setViewportSize({ width, height: 640 })
     await fits(page)
   }
+})
+
+test('disconnect clears verification and reconnect restores it without losing form data', async ({
+  page,
+  context,
+}) => {
+  await fixture(page)
+  const email = page.locator('[name=email]')
+  const submit = page.getByRole('button', { name: 'Sign in as owner' })
+  await email.fill(member.email)
+  await expect(submit).toBeEnabled()
+  await context.setOffline(true)
+  try {
+    await expect(page.locator('.verification')).toContainText('You are offline')
+    await expect(submit).toBeDisabled()
+  } finally {
+    await context.setOffline(false)
+  }
+  await expect(submit).toBeEnabled()
+  await expect(email).toHaveValue(member.email)
+  await page.evaluate(() => window.challenge['error-callback']('200100'))
+  await expect(page.locator('.verification')).toContainText('date and time')
+  await expect(submit).toBeDisabled()
+})
+
+test('a stalled check offers a retry and ignores the old widget callback', async ({page}) => {
+  await fixture(page)
+  const submit = page.getByRole('button', { name: 'Sign in as owner' })
+  await expect(submit).toBeEnabled()
+  await page.evaluate(() => {
+    window.turnstile.render = (box, options) => {
+      window.stale ||= options
+      return 'waiting'
+    }
+    window.challenge['expired-callback']()
+  })
+  const retry = page.getByText('Retry security check')
+  await retry.click()
+  await expect(submit).toBeDisabled()
+  await expect(retry).toBeVisible({timeout: 18000})
+  await retry.click()
+  await page.evaluate(() => window.stale.callback('old-token'))
+  await expect(submit).toBeDisabled()
+})
+
+test('persistent script blocking keeps login locked and offers recovery', async ({ page }) => {
+  await fixture(page, 3)
+  const submit = page.getByRole('button', { name: 'Sign in as owner' })
+  await expect(page.locator('.verification')).toContainText('challenges.cloudflare.com', { timeout: 15000 })
+  await expect(submit).toBeDisabled()
+  await page.getByText('Retry security check').click()
+  await expect(submit).toBeEnabled()
+  await expect(page.locator('script[src*="challenges.cloudflare.com"]')).toHaveCount(1)
 })
 
 test('a pending login completes activation before requesting a session', async ({ page }) => {

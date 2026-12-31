@@ -15,6 +15,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" data-theme="light" data-accent="iron" suppressHydrationWarning>
       <head>
+        <link rel="preconnect" href="https://challenges.cloudflare.com" />
         <meta name="theme-color" content="#0c0d0d" />
       </head>
       <body>

@@ -1,7 +1,19 @@
-const CACHE = 'algions-next-v1'
-self.addEventListener('install', event => event.waitUntil(caches.open(CACHE)))
-self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key))))))
+const CACHE = 'algions-next-v2'
+self.addEventListener('install', event => event.waitUntil(self.skipWaiting()))
+self.addEventListener('activate', event => {
+  event.waitUntil(Promise.all([caches.delete('algions-next-v1'), self.clients.claim()]))
+})
 self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET' || event.request.url.includes('/api/')) return
-  event.respondWith(fetch(event.request).then(response => { const copy = response.clone(); caches.open(CACHE).then(cache => cache.put(event.request, copy)); return response }).catch(() => caches.match(event.request)))
+  // Never intercept Turnstile, API traffic, or third-party resources.
+  const url = new URL(event.request.url)
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin ||
+      !url.pathname.startsWith('/_next/static/')) return
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE)
+    const cached = await cache.match(event.request)
+    if (cached) return cached
+    const response = await fetch(event.request)
+    if (response.ok && !response.redirected) await cache.put(event.request, response.clone()).catch(() => {})
+    return response
+  })())
 })
