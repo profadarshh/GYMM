@@ -6,7 +6,6 @@ const gymName = process.env.GYM_NAME?.trim() || process.env.NEXT_PUBLIC_GYM_NAME
 export const viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' }
 
 export const metadata: Metadata = {
-  title: gymName || 'Gym Portal',
   description: 'Gym membership and attendance management',
   manifest: '/manifest.webmanifest',
 }

@@ -114,6 +114,7 @@ export function PortalProvider({ gymName, children }: { gymName: string; childre
     <Portal.Provider
       value={{ state, name, refresh, preferences, update, replay: () => setIntro(true), signOut }}
     >
+      <title>{(state ? 'Dashboard' : 'Sign in') + ' · ' + name}</title>
       {intro && <StartupSplash name={name} done={finish} />}
       <div id="app" inert={intro || ad || !ready} aria-busy={!ready}>
         {ready ? (

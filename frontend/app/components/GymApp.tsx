@@ -14,9 +14,10 @@ export function GymApp() {
   const home = state?.a.role === 'admin' ? '/owner' : '/member'
   useEffect(() => {
     if (state && pathname.split('/')[1] !== home.slice(1)) router.replace(home)
-    document.title = (state ? 'Dashboard' : 'Sign in') + ' · ' + name
-  }, [state, home, pathname, router, name])
+  }, [state, home, pathname, router])
   if (!state) return <LoginScreen gymName={name} onAuthenticated={refresh} />
+  // Expose interactive controls only once Next has committed the destination.
+  if (pathname.split('/')[1] !== home.slice(1)) return <div className="appSplash" role="status">{name}</div>
   return (
     <PortalShell state={state}>
       {state.a.role === 'admin' ? (
