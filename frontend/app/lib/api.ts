@@ -38,6 +38,7 @@ export type Member = Account & {
 export type Visit = {
   id: string
   member_id: string
+  auto_closed?:boolean
   gym_date: string
   checked_in_at: string
   checked_out_at?: string | null
@@ -68,6 +69,8 @@ export type Campaign = {
 export type PortalState = {
   a: Account
   gym: Gym
+  counts?:{total:number;active:number;expiring:number}
+  staff?:{reception:boolean;reporting:boolean}
   members: Member[]
   visits: Visit[]
   daily?: Array<{gym_date:string;total:number}>

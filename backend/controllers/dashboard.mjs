@@ -1,3 +1,4 @@
+import { staff, business, directory, attention } from '../models/automation.mjs'
 import QR from 'qrcode'
 import { ledger, metrics } from '../models/operations.mjs'
 import { check } from '../security.mjs'
@@ -25,6 +26,7 @@ export async function state(req, res) {
   if (admin) data.gym.lanFallback = lanTest
   res.json({
     ...data,
+    staff: admin ? undefined : await staff(query, a.id),
     preferences: prefs?.settings || null,
     localScan: localScan(req),
     svg: data.qr?.payload ? await QR.toString(data.qr.payload, { type: 'svg' }) : null,
@@ -37,6 +39,22 @@ export async function state(req, res) {
 export async function details(req, res) {
   const a = await auth(query, req.sid)
   res.set('Cache-Control', 'private, no-store')
+  if (req.path === '/business') {
+    check(a.role === 'admin' || (await staff(query, a.id)).reporting, 'Reporting access required', 403)
+    return res.json(await business(query))
+  }
+  if (['/directory', '/attention', '/renewals'].includes(req.path)) {
+    check(a.role === 'admin', 'Owner only', 403)
+    if (req.path === '/attention') return res.json(await attention(query))
+    if (req.path === '/directory') return res.json(await directory(query, req.query))
+    return res.json({
+      rows: await query(
+        "select id,member_id,created_at::date renewed,plan_name,expires_on from memberships where action='renew' and created_at >= $1::date and created_at < $2::date+1 order by created_at desc",
+        req.query.from,
+        req.query.to,
+      ),
+    })
+  }
   if (req.path === '/billing') return res.json(await ledger(query, a, req.query))
   if (req.path === '/insights') {
     check(a.role === 'admin', 'Owner only', 403)
@@ -48,7 +66,7 @@ export async function details(req, res) {
     'Choose a valid date range.',
   )
   const visits = await query(
-    'select id,member_id,gym_date,checked_in_at,checked_out_at,method,reason from attendance where gym_date between $1 and $2 and ($3::uuid is null or member_id=$3) order by gym_date desc,checked_in_at desc',
+    'select id,member_id,gym_date,checked_in_at,checked_out_at,auto_closed,method,reason from attendance where gym_date between $1 and $2 and ($3::uuid is null or member_id=$3) order by gym_date desc,checked_in_at desc',
     from,
     to,
     a.role === 'admin' ? null : a.id,

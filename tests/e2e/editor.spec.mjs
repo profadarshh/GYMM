@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import sharp from 'sharp'
 
 test('edit a profile photo, crop and preview an ad, then zoom the published image', async ({
-  page,
+  page,browserName,
 }, info) => {
   test.setTimeout(90000)
   const photo = await sharp({ create: { width: 640, height: 480, channels: 3, background: '#165657' } })
@@ -20,7 +20,7 @@ test('edit a profile photo, crop and preview an ad, then zoom the published imag
     published = false
   const a = { id: 'owner', role: 'admin', name: 'Owner', phone: '9876543210', email: 'owner@example.test' }
   // Capture the actual encoded blob before transport. WebKit omits file bodies in intercepted requests.
-  if (info.project.name === 'webkit-desktop')
+  if (browserName === 'webkit')
     await page.addInitScript(() => {
       const send = window.fetch.bind(window)
       window.fetch = async (url, options) => {

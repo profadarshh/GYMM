@@ -1,3 +1,4 @@
+import {remind} from '../models/automation.mjs'
 import { env, transport, mockAddress, firebase } from '../config.mjs'
 import { query, tx } from '../database.mjs'
 import { digest } from '../security.mjs'
@@ -94,6 +95,8 @@ export async function tick() {
   busy = true
   try {
     await tx(async (q) => {
+      const claim=async(task,seconds)=>(await q("insert into scheduled_runs values($1,now()+$2*interval '1 second') on conflict(task) do update set next_run=excluded.next_run where scheduled_runs.next_run<=now() returning task",task,seconds)).length
+      if(!await claim('campaigns',60))return
       for (const ad of await q(
         'select * from advertisements where popup_image is null and active and starts_at<=now() and (ends_at is null or ends_at>now()) order by created_at for update skip locked',
       )) {
@@ -117,8 +120,11 @@ export async function tick() {
           await notify(q, a.id, c.title, c.body, false, c.id)
         await q('update campaigns set sent=now() where id=$1', c.id)
       }
+      await q("update attendance set checked_out_at=gym_date+1,auto_closed=true where gym_date<current_date and checked_out_at is null and gym_date>=current_date-1")
+      if(!await claim('membership',3600))return
+      await remind(q)
       for (const a of await q(
-        "select r.*,expires_on-current_date d from roster r cross join gym_settings g where status='active' and (expires_on-current_date=-1 or (expires_on-current_date)::text=any(string_to_array(reminders,',')))",
+        "select r.id,expires_on-current_date d from roster r cross join gym_settings g where status='active' and (expires_on-current_date=-1 or (expires_on-current_date)::text=any(string_to_array(reminders,',')))",
       )) {
         if (
           (

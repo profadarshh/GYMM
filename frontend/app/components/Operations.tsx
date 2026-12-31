@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, type FormEvent } from 'react'
-import { usePathname } from 'next/navigation'
+import {Team,Business} from './Team'
+import { usePathname,useSearchParams } from 'next/navigation'
 import { api, formatDate, formatStamp, money } from '../lib/api'
 import { PageHead, Card, KV, Sheet, Row, Empty, useAction, useGo, type Props } from './Shared'
 
@@ -157,15 +158,18 @@ function Insights() {
           </Card>
         </div>
       )}
+      <Business/>
+      <Team/>
     </>
   )
 }
 
 function Billing({ state }: Props) {
+  const params=useSearchParams()
   const admin = state.a.role === 'admin'
   const [page, setPage] = useState(0)
   const [due, setDue] = useState(false)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(params.get('search')||'')
   const [selected, select] = useState('')
   const [request, setRequest] = useState('')
   const { run, busy, error } = useAction()

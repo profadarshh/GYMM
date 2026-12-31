@@ -61,8 +61,8 @@ export function PersonalQr({ id }: { id?: string }) {
   )
 }
 
-function ScanControl({ state, refresh }: Props) {
-  const owner = state.a.role === 'admin'
+function ScanControl({ state, refresh,reception }: Props & {reception?:boolean}) {
+  const owner = state.a.role === 'admin'||reception
   const video = useRef<HTMLVideoElement>(null)
   const stream = useRef<MediaStream | null>(null)
   const generation = useRef(0)
@@ -245,16 +245,16 @@ function ScanControl({ state, refresh }: Props) {
   )
 }
 
-export function Scanner(props: Props) {
+export function Scanner(props: Props & {reception?:boolean}) {
   return (
     <>
-      <PageHead title="Scan to check in" />
+      <PageHead title={props.reception?"Reception":"Scan to check in"} />
       <section className="card compact qrpanel">
         <div className="scanner">
           <Icon name="ScanLine" size={92} />
         </div>
-        <h2>Scan the gym QR code</h2>
-        <p>Allow camera and location access to check in.</p>
+        <h2>{props.reception?'Scan a member QR code':'Scan the gym QR code'}</h2>
+        <p>{props.reception?'Confirm the member photo after scanning.':'Allow camera and location access to check in.'}</p>
         <ScanControl {...props} />
       </section>
     </>

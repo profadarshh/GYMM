@@ -2,8 +2,8 @@ const configuredBackendOrigin = process.env.BACKEND_API_URL || process.env.BACKE
 const backendOrigin = configuredBackendOrigin?.replace(/\/$/, '') || ''
 const frontendOrigin = process.env.APP_URL || 'https://gym.algions.com'
 const internalApiSecret = process.env.INTERNAL_API_SECRET || ''
-const allowedGet = new Set(['billing', 'insights', 'visits', 'health', 'public-config', 'state', 'notifications', 'popup'])
-const allowedPost = new Set(['preferences', 'invoice', 'payment', 'voidInvoice', 'checkout', 'logout', 'password', 'profile', 'renewalRequest', 'push', 'read', 'deleteNotification', 'announce', 'retry', 'ad', 'archiveAd', 'editAnnouncement', 'deleteAnnouncement', 'scan', 'scanMember', 'memberQr', 'replaceMemberQr', 'revokeMemberQr', 'manual', 'correct', 'create', 'edit', 'renew', 'extend', 'assign', 'status', 'invite', 'deleteMember', 'settings', 'test', 'generate', 'replace', 'revoke', 'plan', 'export'])
+const allowedGet = new Set(['business','attention','directory','renewals','billing', 'insights', 'visits', 'health', 'public-config', 'state', 'notifications', 'popup'])
+const allowedPost = new Set(['staff','followups','preferences', 'invoice', 'payment', 'voidInvoice', 'checkout', 'logout', 'password', 'profile', 'renewalRequest', 'push', 'read', 'deleteNotification', 'announce', 'retry', 'ad', 'archiveAd', 'editAnnouncement', 'deleteAnnouncement', 'scan', 'scanMember', 'memberQr', 'replaceMemberQr', 'revokeMemberQr', 'manual', 'correct', 'create', 'edit', 'renew', 'extend', 'assign', 'status', 'invite', 'deleteMember', 'settings', 'test', 'generate', 'replace', 'revoke', 'plan', 'export'])
 
 function allowed(path: string[], method: string) {
   if (path.length === 1 && method === 'POST' && ['popup','popup-upload'].includes(path[0])) return true

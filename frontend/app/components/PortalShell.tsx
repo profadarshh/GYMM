@@ -21,6 +21,8 @@ const pages: Record<string, [string, string]> = {
   profile: ['Profile', 'UserRound'],
   more: ['More', 'MoreHorizontal'],
   membership: ['Membership', 'CreditCard'],
+  reception: ['Reception', 'QrCode'],
+  business: ['Business summary', 'Activity'],
   scan: ['Scan', 'ScanLine'],
 }
 export function SignOut() {
@@ -50,8 +52,30 @@ export function PortalShell({ state, children }: { state: PortalState; children:
   const page = usePathname().split('/')[2] || ''
   const owner = state.a.role === 'admin'
   const nav = owner
-    ? ['', 'members', 'attendance', 'plans', 'qr', 'reports', 'billing','insights','notifications', 'activity', 'settings']
-    : ['', 'membership', 'scan', 'attendance','billing', 'notifications', 'settings']
+    ? [
+        '',
+        'members',
+        'attendance',
+        'plans',
+        'qr',
+        'reports',
+        'billing',
+        'insights',
+        'notifications',
+        'activity',
+        'settings',
+      ]
+    : [
+        '',
+        'membership',
+        'scan',
+        'attendance',
+        'billing',
+        ...(state.staff?.reception ? ['reception'] : []),
+        ...(state.staff?.reporting ? ['business'] : []),
+        'notifications',
+        'settings',
+      ]
   const bottom = owner
     ? ['', 'members', 'qr', 'attendance', 'more']
     : ['', 'membership', 'scan', 'attendance', 'more']

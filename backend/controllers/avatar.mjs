@@ -6,7 +6,8 @@ import { readImage } from '../services/r2.mjs'
 export async function avatar(req, res) {
   const account = await auth(query, req.sid)
   const id = req.params.id
-  check(account.role === 'admin' || account.id === id, 'You are not authorized to view this image', 403, 'FORBIDDEN')
+  const allowed=account.role==='admin'||account.id===id|| (await query("select 1 from staff_access s join attendance t on s.account_id=t.actor_id where s.account_id=$1 and reception and t.member_id=$2 and t.checked_in_at>now()-interval '2 minutes'",account.id,id)).length
+  check(allowed, 'You are not authorized to view this image', 403, 'FORBIDDEN')
   const [row] = await query('select avatar from accounts where id=$1 and (role=\'member\' or id=$2)', id, account.id)
   check(row?.avatar, 'Profile image not found', 404, 'IMAGE_NOT_FOUND')
   if (row.avatar.startsWith('r2:')) {

@@ -193,7 +193,20 @@ export function Attendance({ state, refresh }: Props) {
           <KV label="Time">{formatStamp(visit.checked_in_at)}</KV>
           <KV label="Method">{method(visit)}</KV>
           {visit.checked_out_at ? (
-            <KV label="Checked out">{formatStamp(visit.checked_out_at)}</KV>
+            visit.auto_closed ? (
+              <KV label="Checkout">Closed at midnight · time unknown</KV>
+            ) : (
+              <>
+                <KV label="Checked out">{formatStamp(visit.checked_out_at)}</KV>
+                <KV label="Visit length">
+                  {Math.max(
+                    0,
+                    Math.round((Date.parse(visit.checked_out_at) - Date.parse(visit.checked_in_at)) / 60000),
+                  )}{' '}
+                  min
+                </KV>
+              </>
+            )
           ) : (
             visit.gym_date === state.gym.today && (
               <button

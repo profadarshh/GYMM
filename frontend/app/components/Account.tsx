@@ -186,7 +186,7 @@ export function Settings({ state, refresh }: Props) {
             <Row
               icon="Bell"
               title="Notification badge"
-              sub="Show unread alerts on the bell"
+              sub="Show bell alerts and allow inactivity and payment reminders"
               end={toggle(p.alerts)}
               pressed={p.alerts}
               onClick={() => update({ alerts: !p.alerts })}

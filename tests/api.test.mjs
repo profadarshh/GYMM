@@ -81,6 +81,27 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  cookie=owner
  await api('preferences',pref,409)
  assert.equal((await state()).preferences,null)
+ const slim=await api('state?compact=1&slim=1')
+ assert.equal(slim.counts.total,1)
+ assert.equal((await api('directory?search=Changed&filter=active')).total,1)
+ const automatic=(await api('billing?due=1')).invoices[0]
+ assert.equal(automatic.amount,120000)
+ await api('voidInvoice',{id:automatic.id})
+ await api('staff',{id,reception:true,reporting:true})
+ await api('followups',{enabled:true})
+ assert.equal((await api('attention')).team[0].account_id,id)
+ cookie=member
+ assert.equal((await api('business')).visitors,1)
+ await api('directory',undefined,403)
+ await api('staff',{id,reception:true,reporting:true},403)
+ await api('attention',undefined,403)
+ await api('scanMember',{memberToken:'x'.repeat(40)},422)
+ cookie=owner
+ await api('staff',{id,reception:false,reporting:false})
+ cookie=member
+ await api('business',undefined,403)
+ await api('scanMember',{},403)
+ cookie=owner
  const charge={member:id,amount:120000,due:start,description:'Monthly',request:randomUUID()}
  const invoice=await api('invoice',charge)
  await api('invoice',charge,409)
@@ -102,6 +123,9 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  await api('payment',{...pay,amount:80000,request:randomUUID()})
  assert.equal((await api('billing?due=1')).invoices.length,0)
  await api('correct',{id:(await state()).visits[0].id,time:'00:00',reason:'Test'})
+ await api('manual',{id,reason:'Re-entry'})
+ assert.equal((await api('business')).visits,2)
+ assert.equal((await api('business')).visitors,1)
  await api('manual',{id,reason:'Duplicate'},409)
  await db.query("update attendance set gym_date=current_date-1,checked_in_at=now()-interval '1 day' where member_id=$1",[id])
  await api('manual',{id,reason:'Camera offline'})
@@ -114,10 +138,60 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  cookie=member
  await api('scan',scan,400)
  cookie=owner
- await api('renew',{id,plan})
+ const previousExpiry=(await state()).members[0].expires_on
+ await api('renew',{id,plan,previousExpiry})
+ await api('renew',{id,plan,previousExpiry},409)
+ assert.equal((await api('billing?due=1')).invoices.length,1)
+ assert.equal((await api('renewals?from='+start+'&to='+start)).rows.length,1)
+ await db.query("update invoices set due_on=current_date-3 where voided_at is null")
+ assert.ok((await api('attention')).list.some(x=>x.category==='Overdue'))
+ const {remind}=await import('../backend/models/automation.mjs')
+ const q=async(sql,...args)=>(await db.query(sql,args)).rows
+ await db.query("update user_preferences set settings=jsonb_set(settings,'{alerts}','false')")
+ await remind(q)
+ assert.equal((await q("select * from followup_history")).length,0)
+ await db.query("update user_preferences set settings=jsonb_set(settings,'{alerts}','true')")
+ await remind(q);await remind(q)
+ assert.equal((await q("select * from followup_history where category='Overdue'")).length,1)
  await api('extend',{id,plan})
+ assert.equal((await api('billing?due=1')).invoices.length,1)
+ await db.query("update accounts set created_at=now()-interval '20 days' where id=$1",[id])
+ await db.query("update memberships set starts_on=current_date-20 where member_id=$1 and not superseded",[id])
+ await db.query("update attendance set gym_date=gym_date-16 where member_id=$1",[id])
+ assert.ok((await api('attention')).list.some(x=>x.category==='Inactive'))
+ await db.query("update followup_history set sent_on=current_date-1")
+ await remind(q);await remind(q)
+ assert.equal((await q("select * from followup_history where category='Inactive'")).length,1)
  assert.ok((await state()).members[0].expires_on>expires_on)
  await api('announce',{id,title:'Hours',body:'Open'})
+ // Validate the actual HTTP payload and directory pagination with a larger isolated roster.
+ await db.query(`insert into accounts(id,code,name,email,status,role)
+   select gen_random_uuid(),'QA'||n,'Sample '||n,'qa'||n||'@example.test','active','member'
+   from generate_series(1,1000) as n`)
+ const dashboard=await api('state?compact=1&slim=1')
+ const detailed=await api('state?compact=1')
+ assert.equal(dashboard.counts.total,1001)
+ assert.ok(dashboard.members.length<=14)
+ const size=x=>Buffer.byteLength(JSON.stringify(x))
+ console.log('Owner dashboard JSON bytes with 1001 members',size(detailed),'to',size(dashboard))
+ assert.ok(size(dashboard)<size(detailed)/5)
+ const first=await api('directory?search=Sample')
+ const second=await api('directory?search=Sample&offset=50')
+ assert.equal(first.total,1000)
+ assert.equal(new Set([...first.rows,...second.rows].map(r=>r.id)).size,100)
+ const guest=first.rows[0].id
+ const guestToken=randomUUID()
+ const {digest}=await import('../backend/security.mjs')
+ await q("insert into memberships(id,member_id,plan_name,price_paise,starts_on,expires_on) values(gen_random_uuid(),$1,'Trial',0,current_date,current_date+1)",guest)
+ await q("insert into member_qr_codes(member_id,token_hash,expires_at) values($1,$2,now()+interval '1 day')",guest,digest(guestToken))
+ await api('staff',{id,reception:true,reporting:false})
+ cookie=member
+ await api('business',undefined,403)
+ const visit=await api('scanMember',{memberToken:guestToken})
+ assert.equal(visit.attendance.member_id,guest)
+ assert.equal(visit.attendance.actor_id,id)
+ await api('scanMember',{memberToken:guestToken},409)
+ cookie=owner
  await api('status',{id,status:'suspended'})
  cookie=member
  await api('state',undefined,401)

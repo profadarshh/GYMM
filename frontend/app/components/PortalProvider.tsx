@@ -42,7 +42,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     const request = ++revision.current
     try {
-      const next = await api<PortalState>('state?compact=1')
+      const next = await api<PortalState>('state?compact=1&slim=1')
       if (revision.current === request) {
         setState(next)
         setPublicName(next.gym.name?.trim() || '')
@@ -56,9 +56,10 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let current = true
     // Keep sign-in available while the API wakes up.
-    void api<{ name?: string | null }>('health', undefined, 25000)
-      .then(({ name }) => {
+    const health = api<{ name?: string | null; signedIn?: boolean }>('health', undefined, 25000)
+      .then(({ name, signedIn }) => {
         if (current && !revision.current && name?.trim()) setPublicName(name.trim())
+        return signedIn
       })
       .catch(() => {})
     setPreferences(defaults)
@@ -70,10 +71,16 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     if (setup) {
       setIntro(false)
       setReady(true)
-    } else
-      void api<PortalState>('state?compact=1', undefined, 8000)
+    } else {
+      const login = location.pathname === '/login' || location.pathname === '/'
+      if (login) setReady(true)
+      void (login ? health : Promise.resolve(true))
+        .then((signedIn) => {
+          if (signedIn === false || revision.current || !current) return
+          return api<PortalState>('state?compact=1&slim=1', undefined, 8000)
+        })
         .then((data) => {
-          if (current) setState(data)
+          if (current && data && !revision.current) setState(data)
         })
         .catch(() => {
           // The public sign-in form is available even while the API is waking up.
@@ -81,6 +88,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         .finally(() => {
           if (current) setReady(true)
         })
+    }
     window.addEventListener('gym-session-ended', signOut)
     return () => {
       current = false

@@ -1,4 +1,5 @@
 'use client'
+import {Business} from './Team'
 import { useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { api, formatDate, money } from '../lib/api'
@@ -82,6 +83,12 @@ export function MemberViews(props: Props) {
       return <Membership {...props} />
     case 'attendance':
       return <Attendance {...props} />
+    case 'reception':
+      if(props.state.staff?.reception)return <Scanner {...props} reception/>
+      return <Dashboard state={props.state}/>
+    case 'business':
+      if(props.state.staff?.reporting)return <Business/>
+      return <Dashboard state={props.state}/>
     case 'scan':
       return <Scanner {...props} />
     case 'notifications':

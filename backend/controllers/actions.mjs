@@ -1,5 +1,6 @@
+import { staff, configureAccess } from '../models/automation.mjs'
 import { tx } from '../database.mjs'
-import {personal,bill} from '../models/operations.mjs'
+import { personal, bill } from '../models/operations.mjs'
 import { check } from '../security.mjs'
 import { auth, updateAccount } from '../models/accounts.mjs'
 import { audit } from '../models/audit.mjs'
@@ -18,7 +19,7 @@ export async function action(req, res) {
       admin = a.role === 'admin'
     const log = (target, before, after) => audit(q, a.id, op, target, before, after, b.reason)
     const context = { q, a, admin, log, b, id, op, sid: req.sid }
-    if (['preferences','checkout'].includes(op)) return personal(context)
+    if (['preferences', 'checkout'].includes(op)) return personal(context)
     if (['logout', 'password', 'profile', 'renewalRequest'].includes(op)) return updateAccount(context)
     if (['push', 'read', 'deleteNotification'].includes(op)) return updatePreferences(context)
     if (op === 'memberQr' || op === 'replaceMemberQr') {
@@ -27,14 +28,20 @@ export async function action(req, res) {
       await log(result.member_id)
       return result
     }
+    if (!admin && op === 'scanMember') {
+      check((await staff(q, a.id)).reception, 'Reception access required', 403)
+      return attendance({ ...context, admin: true, g: {} })
+    }
     check(admin || op === 'scan', 'Owner only', 403)
-    if (['invoice','payment','voidInvoice'].includes(op)) return bill(context)
+    if (['staff', 'followups'].includes(op)) return configureAccess(context)
+    if (['invoice', 'payment', 'voidInvoice'].includes(op)) return bill(context)
     if (op === 'revokeMemberQr') {
       await revokeMemberQr(q, id)
       await log(id)
       return
     }
-    if (['announce', 'retry', 'ad', 'archiveAd', 'editAnnouncement', 'deleteAnnouncement'].includes(op)) return manageDelivery(context)
+    if (['announce', 'retry', 'ad', 'archiveAd', 'editAnnouncement', 'deleteAnnouncement'].includes(op))
+      return manageDelivery(context)
     const [g] = await q('select *,current_date today from gym_settings')
     context.g = g
     if (['scan', 'scanMember', 'manual', 'correct'].includes(op))

@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { api, formatDate, formatStamp, money, type Member, type Plan } from '../lib/api'
 import { Icon } from './Icon'
@@ -68,6 +68,7 @@ function Editor({ state, refresh, member, close }: { member?: Member; close: () 
             <label>
               Start date
               <input name="start" type="date" required defaultValue={state.gym.today} />
+              <small>Paid plans create an unpaid invoice in Billing.</small>
             </label>
           </>
         )}
@@ -119,10 +120,13 @@ function MemberDetails({ member: m, close, ...props }: Props & { member: Member;
           <>
             <KV label="Duration">{duration(plan)}</KV>
             <KV label="Amount">{money(plan.price_paise)}</KV>
+            {!!plan.price_paise && (
+              <p className="hint">Renewing creates an invoice. Record payment in Billing.</p>
+            )}
             <button
               className="btn wide gapTop"
               disabled={busy}
-              onClick={() => change('renew', { plan: plan.id })}
+              onClick={() => change('renew', { plan: plan.id, previousExpiry: m.expires_on ?? null })}
             >
               Renew membership
             </button>
@@ -194,25 +198,79 @@ function Members(props: Props) {
     setMode('')
     if (id || params.has('add')) go('members')
   }
-  const member = members.find((m) => m.id === id)
-  const [visible,setVisible]=useState(50)
-  const list = members.filter(
-    (m) =>
-      (!plan || m.plan_id === plan) &&
-      [m.name, m.email, m.phone, m.code].join(' ').toLowerCase().includes(query.trim().toLowerCase()) &&
-      (filter === 'all' ||
-        (filter === 'active' && active(m)) ||
-        (filter === 'expiring' && active(m) && m.validity === 'Expiring soon') ||
-        (filter === 'expired' && m.validity === 'Expired') ||
-        (filter !== 'active' && (filter === m.status || filter === m.validity?.toLowerCase()))),
-  )
-  if (sort === 'Name') list.sort((a, b) => a.name.localeCompare(b.name))
-  if (sort === 'Expiry') list.sort((a, b) => (a.expires_on || 'z').localeCompare(b.expires_on || 'z'))
+  const remote = props.state.counts
+  const [offset, page] = useState(0)
+  const [result, received] = useState<{ rows: Member[]; total: number; key: string }>()
+  const [selected, select] = useState<Member>()
+  const [failure, fail] = useState('')
+  const key = new URLSearchParams({ search: query, filter, plan, sort }).toString()
+  useEffect(() => {
+    page(0)
+  }, [key, remote])
+  useEffect(() => {
+    if (!remote) return
+    let live = true
+    const timer = setTimeout(
+      () => {
+        fail('')
+        api<{ rows: Member[]; total: number }>('directory?' + key + '&offset=' + offset)
+          .then((data) => {
+            if (live)
+              received((prev) => ({
+                ...data,
+                key,
+                rows: offset && prev?.key === key ? [...prev.rows.slice(0, offset), ...data.rows] : data.rows,
+              }))
+          })
+          .catch((e) => {
+            if (live) fail(e.message)
+          })
+      },
+      query ? 250 : 0,
+    )
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [remote, key, offset, query])
+  useEffect(() => {
+    if (!remote || !id) return
+    let live = true
+    api<{ rows: Member[] }>('directory?id=' + encodeURIComponent(id))
+      .then((data) => {
+        if (live) select(data.rows[0])
+      })
+      .catch((e) => {
+        if (live) fail(e.message)
+      })
+    return () => {
+      live = false
+    }
+  }, [id, remote])
+  const member = remote ? (selected?.id === id ? selected : undefined) : members.find((m) => m.id === id)
+  const [visible, setVisible] = useState(50)
+  const list = remote
+    ? result?.key === key
+      ? result.rows
+      : []
+    : members.filter(
+        (m) =>
+          (!plan || m.plan_id === plan) &&
+          [m.name, m.email, m.phone, m.code].join(' ').toLowerCase().includes(query.trim().toLowerCase()) &&
+          (filter === 'all' ||
+            (filter === 'active' && active(m)) ||
+            (filter === 'expiring' && active(m) && m.validity === 'Expiring soon') ||
+            (filter === 'expired' && m.validity === 'Expired') ||
+            (filter !== 'active' && (filter === m.status || filter === m.validity?.toLowerCase()))),
+      )
+  if (!remote && sort === 'Name') list.sort((a, b) => a.name.localeCompare(b.name))
+  if (!remote && sort === 'Expiry')
+    list.sort((a, b) => (a.expires_on || 'z').localeCompare(b.expires_on || 'z'))
   return (
     <>
       <PageHead
         title="Members"
-        sub={members.length + ' members'}
+        sub={(remote?.total ?? members.length) + ' members'}
         action={
           <button className="btn" onClick={() => setMode('add')}>
             <Icon name="Plus" size={19} />
@@ -254,7 +312,7 @@ function Members(props: Props) {
         <div className="ph resulthead">
           <small>
             {plans?.find((p) => p.id === plan)?.name || filter[0]?.toUpperCase() + filter.slice(1)} (
-            {list.length})
+            {remote ? (result?.total ?? 0) : list.length})
           </small>
           {(query || filter !== 'all' || plan) && (
             <button
@@ -281,7 +339,7 @@ function Members(props: Props) {
             ))}
           </div>
         )}
-        {list.slice(0,visible).map((m) => (
+        {(remote ? list : list.slice(0, visible)).map((m) => (
           <button key={m.id} className="row memberLine" onClick={() => go('members/' + m.id)}>
             <Avatar person={m} />
             <span className="grow">
@@ -299,8 +357,18 @@ function Members(props: Props) {
             <Icon name="ChevronRight" size={17} />
           </button>
         ))}
-        {visible<list.length && <button className="btn outline wide" onClick={()=>setVisible(visible+50)}>Show more members</button>}
-        {!list.length && (
+        {failure && <p role="alert">{failure}</p>}
+        {remote && list.length > 0 && list.length < (result?.total || 0) && (
+          <button className="btn outline wide" onClick={() => page(list.length)}>
+            Show more members
+          </button>
+        )}
+        {!remote && visible < list.length && (
+          <button className="btn outline wide" onClick={() => setVisible(visible + 50)}>
+            Show more members
+          </button>
+        )}
+        {!list.length && (!remote || result?.key === key) && (
           <Empty title="No members found" sub="Try another name or clear filters." icon="Search" />
         )}
       </section>

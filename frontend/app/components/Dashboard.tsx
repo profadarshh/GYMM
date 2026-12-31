@@ -249,9 +249,9 @@ export function Dashboard({ state }: { state: PortalState }) {
         </section>
         <Week state={state} />
         <section className="card totals">
-          {stat('all', 'UsersRound', 'Total members', 'Members', members.length)}
-          {stat('active', 'BadgeCheck', 'Active plans', 'Active plans', members.filter(active).length)}
-          {stat('expiring', 'Clock3', 'Expiring soon', 'Expiring', expiring.length)}
+          {stat('all', 'UsersRound', 'Total members', 'Members', state.counts?.total??members.length)}
+          {stat('active', 'BadgeCheck', 'Active plans', 'Active plans', state.counts?.active??members.filter(active).length)}
+          {stat('expiring', 'Clock3', 'Expiring soon', 'Expiring', state.counts?.expiring??expiring.length)}
         </section>
       </div>
       <div className="two">

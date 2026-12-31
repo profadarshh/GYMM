@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { api, formatDate, shift } from '../lib/api'
 import { Icon } from './Icon'
 import { useVisits } from './Attendance'
@@ -15,15 +15,35 @@ export function Reports({ state }: Props) {
   const [to, setTo] = useState(today)
   const [mode, setMode] = useState('')
   const { busy, run, error } = useAction()
-  const { visits, pending, error: failure } = useVisits(state, from, to,type==='Attendance')
-  const byId = new Map(state.members.map(m=>[m.id,m]))
+  const { visits, pending: waiting, error: issue } = useVisits(state, from, to, type === 'Attendance')
+  const byId = new Map(state.members.map((m) => [m.id, m]))
   const attendance = type === 'Attendance',
-    renewals = type === 'Renewals'
+    renewals = type === 'Expirations',
+    completed = type === 'Renewals'
+  type Renewal = { id: string; member_id: string; renewed: string; plan_name: string; expires_on: string }
+  const [renewed, show] = useState<{ key: string; rows: Renewal[]; error?: string }>()
+  const key = from + ':' + to
+  useEffect(() => {
+    if (!completed || !from || !to || from > to) return
+    let live = true
+    api<{ rows: Renewal[] }>('renewals?from=' + from + '&to=' + to)
+      .then((data) => {
+        if (live) show({ key, rows: data.rows })
+      })
+      .catch((e) => {
+        if (live) show({ key, error: e.message, rows: [] })
+      })
+    return () => {
+      live = false
+    }
+  }, [key, completed, from, to, state])
+  const pending = completed ? renewed?.key !== key : waiting
+  const failure = issue || (completed && renewed?.key === key ? renewed.error : '')
   const cols = [
     'Member',
-    attendance ? 'Visit date' : renewals ? 'Expiry' : 'Joined',
+    attendance ? 'Visit date' : renewals ? 'Expiry' : completed ? 'Renewed' : 'Joined',
     attendance ? 'Time' : 'Plan',
-    attendance ? 'Method' : 'Status',
+    attendance ? 'Method' : completed ? 'New expiry' : 'Status',
   ]
   const rows = (
     attendance
@@ -34,13 +54,21 @@ export function Reports({ state }: Props) {
           info: time(v.checked_in_at),
           status: method(v),
         }))
-      : state.members.map((m) => ({
-          id: m.id,
-          member: m,
-          date: (renewals ? m.expires_on : m.created_at)?.slice(0, 10) || '',
-          info: m.plan || '—',
-          status: m.validity || m.status,
-        }))
+      : completed
+        ? (renewed?.key === key ? renewed.rows : []).map((r) => ({
+            id: r.id,
+            member: byId.get(r.member_id),
+            date: r.renewed,
+            info: r.plan_name,
+            status: r.expires_on,
+          }))
+        : state.members.map((m) => ({
+            id: m.id,
+            member: m,
+            date: (renewals ? m.expires_on : m.created_at)?.slice(0, 10) || '',
+            info: m.plan || '—',
+            status: m.validity || m.status,
+          }))
   ).filter((r) => r.date >= from && r.date <= to && (!who || r.member?.id === who))
   async function download(format: string) {
     await api('export', { format, type })
@@ -106,12 +134,13 @@ export function Reports({ state }: Props) {
             onChange={(e) => {
               const next = e.target.value
               setType(next)
-              setFrom(next === 'Renewals' ? today : today.slice(0, 7) + '-01')
-              setTo(next === 'Renewals' ? shift(today, 30) : today)
+              setFrom(next === 'Expirations' ? today : today.slice(0, 7) + '-01')
+              setTo(next === 'Expirations' ? shift(today, 30) : today)
             }}
           >
             <option>Attendance</option>
             <option>New members</option>
+            <option>Expirations</option>
             <option>Renewals</option>
           </select>
         </label>
@@ -127,7 +156,7 @@ export function Reports({ state }: Props) {
           </select>
         </label>
         <label>
-          {attendance ? 'Visit' : renewals ? 'Expiry' : 'Joining'} period
+          {attendance ? 'Visit' : renewals ? 'Expiry' : completed ? 'Renewal' : 'Joining'} period
           <button className="datebox" onClick={() => setMode('range')}>
             <Icon name="CalendarDays" size={19} />
             {formatDate(from)} – {formatDate(to)}

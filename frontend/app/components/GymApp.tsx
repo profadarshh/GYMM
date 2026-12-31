@@ -1,5 +1,6 @@
 'use client'
-import { useEffect } from 'react'
+import { api, type PortalState } from '../lib/api'
+import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { LoginScreen } from './LoginScreen'
 import { PortalShell } from './PortalShell'
@@ -10,9 +11,36 @@ const MemberViews = dynamic(() => import('./MemberViews').then((m) => m.MemberVi
 const Operations = dynamic(() => import('./Operations'))
 
 export function GymApp() {
-  const { state, refresh, name } = usePortal()
+  const { state: summary, refresh, name } = usePortal()
+  const [extra, setExtra] = useState<{ base: PortalState; data: PortalState }>()
+  const [error, setError] = useState('')
   const pathname = usePathname()
   const router = useRouter()
+  const full =
+    summary?.counts &&
+    /^\/owner\/(attendance|reports|plans|activity|notifications|billing)(\/|$)/.test(pathname)
+  const detail = extra?.base === summary ? extra?.data : undefined
+  const state = full && detail ? detail : summary
+  useEffect(() => {
+    let live = true
+    if (!summary) {
+      setExtra(undefined)
+      return
+    }
+    if (!full || detail) return
+    setError('')
+    api<PortalState>('state?compact=1')
+      .then((data) => {
+        if (data.a.id !== summary.a.id) throw Error('Account changed. Reload to continue.')
+        if (live) setExtra({ base: summary, data })
+      })
+      .catch((e) => {
+        if (live) setError(e.message)
+      })
+    return () => {
+      live = false
+    }
+  }, [summary, full, detail])
   const home = state?.a.role === 'admin' ? '/owner' : '/member'
   useEffect(() => {
     if (state && pathname.split('/')[1] !== home.slice(1)) router.replace(home)
@@ -27,7 +55,18 @@ export function GymApp() {
     )
   return (
     <PortalShell state={state} key={state.a.id}>
-      {pathname.endsWith('/billing') || (state.a.role === 'admin' && pathname.endsWith('/insights')) ? (
+      {full && !detail ? (
+        error ? (
+          <p role="alert">
+            {error}{' '}
+            <button className="link" onClick={() => location.reload()}>
+              Retry
+            </button>
+          </p>
+        ) : (
+          <p role="status">Loading…</p>
+        )
+      ) : pathname.endsWith('/billing') || (state.a.role === 'admin' && pathname.endsWith('/insights')) ? (
         <Operations state={state} refresh={refresh} />
       ) : state.a.role === 'admin' ? (
         <OwnerViews state={state} refresh={refresh} />

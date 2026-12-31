@@ -19,6 +19,8 @@ export async function dashboard(a, sid, params = {}) {
     id = admin ? null : a.id
   delete a.password_hash
   const compact = params.compact === '1'
+  const slim=compact && admin && params.slim==='1'
+  const [counts]=slim?await query("select count(*)::int total,count(*) filter(where status='active' and validity in ('Active','Expiring soon'))::int active,count(*) filter(where status='active' and validity='Expiring soon')::int expiring from roster"):[]
   if (compact) a.avatar = !!a.avatar
   if (!admin) delete a.notes
   const [gym] = await query('select *,current_date today from gym_settings')
@@ -27,7 +29,10 @@ export async function dashboard(a, sid, params = {}) {
     a,
     gym: admin ? gym : { name: gym.name, address: gym.address, contact: gym.contact, today: gym.today, brand_color: gym.brand_color, brand_on_color: gym.brand_on_color, brand_name: gym.brand_name },
     qr,
-    members: (
+    counts,
+    members: slim ? await query(`select id,code,name,status,plan,expires_on,validity,avatar is not null avatar from roster
+    where id in (select member_id from attendance where gym_date<=current_date order by gym_date desc,checked_in_at desc limit 10)
+    or id in (select id from roster where status='active' and validity='Expiring soon' order by expires_on limit 4)`) : (
       await query(
         compact ? 'select id,code,email,name,phone,notes,status,created_at,push,plan,plan_id,starts_on,expires_on,validity,avatar is not null as avatar from roster where $1::uuid is null or id=$1 order by created_at desc,code desc' : 'select * from roster where $1::uuid is null or id=$1 order by created_at desc,code desc',
         id,
@@ -56,15 +61,15 @@ export async function dashboard(a, sid, params = {}) {
     ...(admin
       ? {
           plans: await query('select * from plans order by name'),
-          logs: await query(
+          logs: slim?[]:await query(
             'select e.*,a.name actor from audit_events e left join accounts a on a.id=actor_id order by e.id desc limit $1 offset $2',
             pageSize,
             offset(logsPage),
           ),
-          campaigns: await query('select * from campaigns order by due desc'),
+          campaigns: slim?[]:await query('select * from campaigns order by due desc'),
           memberHistory: compact ? undefined : await query('select id,deleted_at,snapshot from deleted_member_history order by deleted_at desc,id desc limit $1 offset $2', pageSize, offset(deletedPage)),
           advertisements: compact ? undefined : await query('select * from advertisements where popup_image is null order by created_at desc'),
-          jobs: await query(
+          jobs: slim?[]:await query(
             "select id,channel,status,payload->>'title' title,payload->>'id' target,next_attempt_at from delivery_jobs order by next_attempt_at desc,id desc limit $1 offset $2",
             pageSize,
             offset(jobsPage),

@@ -31,6 +31,7 @@ export async function attendance({ q, a, b, op, id, admin, g, log, onLan, lanTes
       check(typeof b.memberToken === 'string' && b.memberToken.length >= 32 && b.memberToken.length <= 256, 'Invalid member QR')
       const [qr] = await q('select member_id from member_qr_codes where token_hash=$1 and revoked_at is null and expires_at>now() for update', digest(b.memberToken))
       check(qr, 'Invalid, expired, or revoked member QR', 422, 'INVALID_MEMBER_QR')
+      check(qr.member_id!==a.id,'Use your personal Scan tab to check in.',403)
       memberId = qr.member_id
     }
     const [m] = await q(
@@ -54,11 +55,11 @@ export async function attendance({ q, a, b, op, id, admin, g, log, onLan, lanTes
     const reason = admin && op === 'manual' ? b.reason : onLan ? 'Local HTTPS test check-in (GPS skipped)' : null
     const member = { id:m.id, code:m.code, name:m.name, avatar:!!m.avatar, validity:m.validity }
     const [v] = await q(
-      'insert into attendance(id,member_id,gym_date,checked_in_at,method,actor_id,reason) values(gen_random_uuid(),$1,current_date,now(),$2,$3,$4) on conflict(member_id,gym_date) do nothing returning *',
+      'insert into attendance(id,member_id,gym_date,checked_in_at,method,actor_id,reason) values(gen_random_uuid(),$1,current_date,now(),$2,$3,$4) on conflict(member_id,gym_date) where checked_out_at is null do nothing returning *',
       m.id, op === 'manual' ? 'manual' : 'qr', a.id, reason,
     )
     if (!v) {
-      const [existing] = await q("select checked_in_at,to_char(checked_in_at at time zone 'Asia/Kolkata','HH24:MI') check_time from attendance where member_id=$1 and gym_date=current_date", m.id)
+      const [existing] = await q("select checked_in_at,to_char(checked_in_at at time zone 'Asia/Kolkata','HH24:MI') check_time from attendance where member_id=$1 and gym_date=current_date and checked_out_at is null", m.id)
       check(false, 'Attendance already marked today.', 409, 'ATTENDANCE_ALREADY_MARKED', { ...existing, member })
     }
     await log(m.id, null, v)
@@ -68,6 +69,8 @@ export async function attendance({ q, a, b, op, id, admin, g, log, onLan, lanTes
   if (op === 'correct') {
     const [v] = await q('select * from attendance where id=$1 for update', id)
     check(v && b.reason?.trim() && /^\d\d:\d\d$/.test(b.time))
+    const [overlap] = await q('select 1 from attendance where member_id=$1 and gym_date=$2 and id<>$3 and checked_in_at<coalesce($4::timestamptz,now()) and coalesce(checked_out_at,now())>$2::date+$5::time',v.member_id,v.gym_date,id,v.checked_out_at,b.time)
+    check(!overlap,'Time overlaps another visit',409)
     const [updated] = await q(
       'update attendance set checked_in_at=gym_date+$1::time where id=$2 and gym_date+$1::time<=coalesce(checked_out_at,now()) returning *',
       b.time,
