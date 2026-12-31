@@ -172,3 +172,13 @@ test('an unavailable API leaves a usable login and keyboard focus', async ({ pag
   await expect(page.locator('html')).toHaveAttribute('data-accent', 'iron')
   await fits(page)
 })
+
+test('public name appears before login unless the Vercel name overrides it', async ({ page }) => {
+  await page.route('**/api/health', (route) => route.fulfill({ json: { name: 'Test Studio' } }))
+  await page.route('**/api/state', (route) => route.fulfill({ status: 401, json: {} }))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/login')
+  const expected = process.env.GYM_NAME?.trim() || process.env.NEXT_PUBLIC_GYM_NAME?.trim() || 'Test Studio'
+  await expect(page.locator('.authPic .brand span')).toHaveText(expected)
+  await expect(page).toHaveTitle('Sign in · ' + expected)
+})

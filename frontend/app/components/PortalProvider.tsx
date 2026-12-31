@@ -27,7 +27,8 @@ export function PortalProvider({ gymName, children }: { gymName: string; childre
   const [intro, setIntro] = useState(true)
   const [ad, setAd] = useState(false)
   const [preferences, setPreferences] = useState(defaults)
-  const name = state?.gym.name?.trim() || gymName
+  const [publicName, setPublicName] = useState(gymName)
+  const name = state?.gym.name?.trim() || publicName || 'Gym Portal'
   const revision = useRef(0)
   const signOut = useCallback(() => {
     revision.current++
@@ -47,6 +48,15 @@ export function PortalProvider({ gymName, children }: { gymName: string; childre
 
   useEffect(() => {
     let current = true
+    // The public health response supplies a name on deployments without a Vercel override.
+    // Do not delay sign-in if the backend is cold or unreachable.
+    if (!gymName) {
+      void api<{ name?: string | null }>('health', undefined, 8000)
+        .then(({ name }) => {
+          if (current && name?.trim()) setPublicName(name.trim())
+        })
+        .catch(() => {})
+    }
     let prefs = defaults
     try {
       prefs = { ...defaults, ...JSON.parse(localStorage.getItem('algions-preferences') || '{}') }
@@ -75,7 +85,7 @@ export function PortalProvider({ gymName, children }: { gymName: string; childre
       current = false
       window.removeEventListener('gym-session-ended', signOut)
     }
-  }, [signOut])
+  }, [gymName, signOut])
   useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = preferences.dark ? 'dark' : 'light'
