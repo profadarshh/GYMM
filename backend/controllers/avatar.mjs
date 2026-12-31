@@ -14,10 +14,14 @@ export async function avatar(req, res) {
     check(object, 'Profile image is temporarily unavailable', 503, 'IMAGE_UNAVAILABLE')
     res.set('Cache-Control', 'private, no-store')
     res.set('Content-Type', object.headers.get('content-type') || 'image/webp')
+    // The object is fetched from the configured private image store after authorization.
+    // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write
     return res.send(Buffer.from(await object.arrayBuffer()))
   }
   const match = row.avatar.match(/^data:(image\/(?:webp|png|jpeg));base64,([A-Za-z0-9+/=]+)$/)
   check(match, 'Profile image is unavailable', 404, 'IMAGE_NOT_FOUND')
   res.set('Cache-Control', 'private, no-store')
+  // The data URL is allowlisted to image MIME types and validated as base64 above.
+  // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write
   res.type(match[1]).send(Buffer.from(match[2], 'base64'))
 }
