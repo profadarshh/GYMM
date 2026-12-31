@@ -48,7 +48,7 @@ test('owner publishes a protected opening image for every destination',async({br
         expect((await ctx.request.post('/api/popup-upload',{headers:binary,data:image})).status()).toBe(403)
         for(const action of ['delete','publish','deactivate'])
           expect((await ctx.request.post('/api/popup',{headers,data:{action,id:(await row()).id}})).status()).toBe(403)
-        await tab.locator('[data-a="go:attendance"]:visible').first().click()
+        await tab.locator('nav .navitem:visible').filter({hasText:'Attendance'}).first().click()
         await expect(tab).toHaveURL(/attendance/)
       }
       if(active){

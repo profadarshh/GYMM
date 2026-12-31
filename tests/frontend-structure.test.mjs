@@ -20,9 +20,11 @@ test('Next App Router is the only active frontend entrypoint', async () => {
   assert.match(memberQr, /digest\(token\)/)
   const splash = await readFile(new URL('../frontend/app/components/StartupSplash.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(app, /gym-runtime\.js/)
-  assert.match(app, /aria-busy/)
-  assert.match(splash, /barbellPlate/)
-  assert.match(splash, /prefers-reduced-motion|startupSplash/)
+  const provider = await readFile(new URL('../frontend/app/components/PortalProvider.tsx', import.meta.url), 'utf8')
+  assert.match(provider, /aria-busy/)
+  assert.match(splash, /className="barbell"/)
+  assert.match(splash, /prefers-reduced-motion/)
+  await assert.rejects(access(new URL('../frontend/public/gym-runtime.js', import.meta.url)))
   for (const file of [app, splash]) {
     assert.doesNotMatch(file, /Muscle Factory|Algions Gym|GYMM/)
   }

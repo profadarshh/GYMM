@@ -1,137 +1,236 @@
 'use client'
-
-import { FormEvent, useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useEffect, useState, type FormEvent } from 'react'
 import { api } from '../lib/api'
-import { Icon } from './Icon'
+import { Brand, Icon } from './Icon'
+import { ThemeButton } from './PortalProvider'
+import { Turnstile } from './Turnstile'
 
-declare global {
-  interface Window { turnstile?: { render: (element: HTMLElement, options: Record<string, unknown>) => string; reset: (widget?: string) => void; remove: (widget?: string) => void } }
-}
-
-export function LoginScreen({ gymName = '', onAuthenticated }: { gymName?: string; onAuthenticated?: () => Promise<void> | void }) {
-  const router = useRouter()
+export function LoginScreen({
+  gymName,
+  onAuthenticated,
+}: {
+  gymName: string
+  onAuthenticated: () => Promise<void>
+}) {
   const [role, setRole] = useState<'owner' | 'member'>('owner')
+  const [mode, setMode] = useState<'login' | 'forgot' | 'activation' | 'reset'>('login')
   const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [remember, setRemember] = useState(false)
+  const [token, setToken] = useState('')
+  const [verification, setVerification] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const [visible, setVisible] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [mode, setMode] = useState<'login' | 'forgot' | 'setup'>('login')
-  const [token, setToken] = useState('')
-  const [temp, setTemp] = useState('')
-  const [newPassword, setNewPassword] = useState('')
-  const [turnstileToken, setTurnstileToken] = useState('')
-  const [turnstileMessage, setTurnstileMessage] = useState('')
-  const turnstileRef = useRef<HTMLDivElement>(null)
-  const widgetRef = useRef<string | undefined>(undefined)
+  const [notice, setNotice] = useState('')
+  const login = mode === 'login',
+    forgot = mode === 'forgot'
 
   useEffect(() => {
-    const hash = window.location.hash
-    const match = hash.match(/^#(activation|reset)=(.+)$/)
+    if (new URLSearchParams(location.search).get('portal') === 'member') setRole('member')
+    const match = location.hash.match(/^#(activation|reset)=(.+)$/)
     if (match) {
       setToken(match[2])
-      setMode('setup')
-      window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}`)
+      setMode(match[1] === 'activation' ? 'activation' : 'reset')
+      history.replaceState(history.state, '', location.pathname + location.search)
     }
   }, [])
-
-  useEffect(() => {
-    if (mode !== 'forgot' || !turnstileRef.current) return
-    let cancelled = false
-    async function mountTurnstile() {
-      try {
-        const response = await fetch('/api/public-config', { cache: 'no-store' })
-        const config = await response.json().catch(() => ({})) as { turnstileSiteKey?: string }
-        if (!response.ok || !config.turnstileSiteKey) throw new Error('Security verification is not configured.')
-        if (!window.turnstile) await new Promise<void>((resolve, reject) => {
-          const existing = document.querySelector<HTMLScriptElement>('script[data-turnstile]')
-          if (existing) { existing.addEventListener('load', () => resolve(), { once: true }); existing.addEventListener('error', () => reject(new Error()), { once: true }); return }
-          const script = document.createElement('script')
-          script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
-          script.async = true
-          script.defer = true
-          script.dataset.turnstile = 'true'
-          script.onload = () => resolve()
-          script.onerror = () => reject(new Error())
-          document.head.appendChild(script)
-        })
-        if (cancelled || !turnstileRef.current || !window.turnstile) return
-        widgetRef.current = window.turnstile.render(turnstileRef.current, {
-          sitekey: config.turnstileSiteKey,
-          theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
-          size: 'flexible',
-          callback: (token: string) => { setTurnstileToken(token); setTurnstileMessage('Security check complete.') },
-          'expired-callback': () => { setTurnstileToken(''); setTurnstileMessage('The security check expired. Please complete it again.') },
-          'error-callback': () => { setTurnstileToken(''); setTurnstileMessage('Security check failed. Please try again.') },
-        })
-      } catch { if (!cancelled) setTurnstileMessage('Unable to load the security check. Please try again.') }
-    }
-    void mountTurnstile()
-    return () => { cancelled = true; if (widgetRef.current && window.turnstile) window.turnstile.remove(widgetRef.current); widgetRef.current = undefined; setTurnstileToken('') }
-  }, [mode])
-
+  function change(next: 'login' | 'forgot' | 'activation' | 'reset') {
+    setError('')
+    setNotice('')
+    setVisible(false)
+    setMode(next)
+    if (next === 'login') setToken('')
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy || (forgot && !verification)) return
+    const form = new FormData(event.currentTarget)
     setBusy(true)
     setError('')
+    setNotice('')
     try {
-      if (mode === 'forgot') {
-        if (!turnstileToken) throw new Error('Complete the security check first.')
-        await api('auth/forgot', { email, turnstileToken })
-        setTurnstileToken('')
-        setError('If that account exists, recovery instructions have been sent.')
-        return
+      if (forgot) {
+        await api('auth/forgot', { email: email.trim(), turnstileToken: verification })
+        change('login')
+        setNotice('If that account exists, recovery instructions have been sent.')
+      } else if (!login) {
+        await api('auth/setup', {
+          token,
+          temp: form.get('temp') || undefined,
+          password: form.get('password'),
+        })
+        change('login')
+        setNotice('Password updated. Sign in with your new password.')
+      } else {
+        const result = await api<{ activation?: string }>('auth/login', {
+          role: role === 'owner' ? 'admin' : 'member',
+          email: email.trim(),
+          password: form.get('password'),
+          remember: form.has('remember'),
+        })
+        if (result.activation) {
+          setToken(result.activation)
+          change('activation')
+          return
+        }
+        await onAuthenticated()
       }
-      if (mode === 'setup') {
-        await api('auth/setup', { token, temp: temp || undefined, password: newPassword })
-        setMode('login')
-        setTurnstileMessage('')
-        setPassword('')
-        setError('Password updated. Sign in with your new password.')
-        return
-      }
-      await api('auth/login', { role: role === 'owner' ? 'admin' : 'member', email, password, remember })
-      await onAuthenticated?.()
-      router.replace(role === 'owner' ? '/owner' : '/member')
-      router.refresh()
     } catch (cause) {
+      if (forgot) {
+        setVerification('')
+        setAttempt((n) => n + 1)
+      }
       setError(cause instanceof Error ? cause.message : 'Unable to continue. Try again.')
     } finally {
       setBusy(false)
     }
   }
 
-  return <div className={`signin ${role}`}>
-    <div className="authPic">
-      <div className="brand"><span className="mark">△</span><span>{gymName}</span></div>
-      <button className="ico" type="button" aria-label="Toggle dark mode" onClick={() => {
-        const dark = document.documentElement.dataset.theme !== 'dark'
-        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-        localStorage.setItem('algions-theme', dark ? 'dark' : 'light')
-      }}><Icon name="Moon" /></button>
-      <div className="photoCopy" aria-hidden="true">One more <i>rep</i></div>
-    </div>
-    <article><div className="authForm">
-      <h1>{mode === 'forgot' ? 'Recover access' : mode === 'setup' ? 'Set your password' : 'Welcome back'}</h1>
-      {mode === 'login' && <div className="roles" role="group" aria-label="Choose account type">
-        <button type="button" className={role === 'owner' ? 'chosen' : ''} aria-pressed={role === 'owner'} onClick={() => setRole('owner')}><Icon name="Settings" size={18} />Owner</button>
-        <button type="button" className={role === 'member' ? 'chosen' : ''} aria-pressed={role === 'member'} onClick={() => setRole('member')}><Icon name="UsersRound" size={18} />Member</button>
-      </div>}
-      <form onSubmit={submit}>
-        {mode !== 'setup' && <label><span>{mode === 'forgot' ? 'Email address' : 'Email address'}</span><div className="entry"><Icon name="Mail" size={19} /><input value={email} onChange={e => setEmail(e.target.value)} type="email" autoComplete="email" required /></div></label>}
-        {mode === 'login' && <label><span>Password</span><div className="entry password"><Icon name="LockKeyhole" size={19} /><input value={password} onChange={e => setPassword(e.target.value)} type="password" autoComplete="current-password" required /></div></label>}
-        {mode === 'setup' && <>
-          <label><span>Temporary password (activation only)</span><div className="entry"><Icon name="LockKeyhole" size={19} /><input value={temp} onChange={e => setTemp(e.target.value)} type="password" autoComplete="one-time-code" /></div></label>
-          <label><span>New password</span><div className="entry"><Icon name="LockKeyhole" size={19} /><input value={newPassword} onChange={e => setNewPassword(e.target.value)} type="password" minLength={10} autoComplete="new-password" required /></div></label>
-        </>}
-      {mode === 'login' && <div className="between"><label className="inline"><input checked={remember} onChange={e => setRemember(e.target.checked)} type="checkbox" />Remember me</label><button className="link" type="button" onClick={() => { setMode('forgot'); setError('') }}>Forgot password?</button></div>}
-        {mode === 'forgot' && <><div ref={turnstileRef} className="turnstileBox" aria-label="Security verification" /><p className="hint" role="status">{turnstileMessage || 'Complete the security check before requesting recovery.'}</p></>}
-        <p className="auth-error" role="status">{error}</p>
-        <button className="btn lime wide" type="submit" disabled={busy}>{busy ? 'Working…' : mode === 'login' ? `Sign in as ${role}` : mode === 'forgot' ? 'Send recovery email' : 'Save password'} <Icon name="ChevronRight" size={18} /></button>
-      </form>
-      {mode !== 'login' && <button className="link gapTop" type="button" onClick={() => { setMode('login'); setError('') }}>Back to sign in</button>}
-      {mode === 'login' && <p className="tip"><Icon name="Info" size={16} />Use your registered account credentials.</p>}
-    </div></article>
-  </div>
+  return (
+    <main className={'signin ' + role}>
+      <div className="authPic">
+        <Brand name={gymName} />
+        <ThemeButton />
+        <div className="photoCopy" aria-hidden="true">
+          One more <i>rep</i>
+        </div>
+      </div>
+      <article>
+        <div className="authForm">
+          <h1>{login ? 'Welcome back' : forgot ? 'Recover access' : 'Set your password'}</h1>
+          {login && (
+            <div className="roles" role="group" aria-label="Choose account type">
+              {(['owner', 'member'] as const).map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  disabled={busy}
+                  className={role === kind ? 'chosen' : ''}
+                  aria-pressed={role === kind}
+                  onClick={() => {
+                    setRole(kind)
+                    setVisible(false)
+                    setError('')
+                  }}
+                >
+                  <Icon name={kind === 'owner' ? 'UserRoundCog' : 'Dumbbell'} size={18} />
+                  {kind === 'owner' ? 'Owner' : 'Member'}
+                </button>
+              ))}
+            </div>
+          )}
+          <form key={mode} onSubmit={submit}>
+            {(forgot || login) && (
+              <label>
+                <span>Email address</span>
+                <div className="entry">
+                  <Icon name="Mail" />
+                  <input
+                    name="email"
+                    type="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    autoComplete="username"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </div>
+              </label>
+            )}
+            {mode === 'activation' && (
+              <label>
+                <span>Temporary password</span>
+                <div className="entry">
+                  <Icon name="LockKeyhole" />
+                  <input name="temp" type="password" autoComplete="one-time-code" required />
+                </div>
+              </label>
+            )}
+            {!forgot && (
+              <div className="passwordField">
+                <label htmlFor="password">
+                  <span>{login ? 'Password' : 'New password'}</span>
+                </label>
+                <div className="entry password">
+                  <Icon name="LockKeyhole" />
+                  <input
+                    name="password"
+                    id="password"
+                    type={visible ? 'text' : 'password'}
+                    required
+                    minLength={login ? undefined : 10}
+                    autoComplete={login ? 'current-password' : 'new-password'}
+                  />
+                  <button
+                    className="ico"
+                    aria-label={visible ? 'Hide password' : 'Show password'}
+                    type="button"
+                    onClick={() => setVisible(!visible)}
+                  >
+                    <Icon name={visible ? 'EyeOff' : 'Eye'} />
+                  </button>
+                </div>
+              </div>
+            )}
+            {login && (
+              <div className="between">
+                <label className="inline">
+                  <input name="remember" type="checkbox" />
+                  Remember me
+                </label>
+                <button type="button" disabled={busy} className="link" onClick={() => change('forgot')}>
+                  Forgot password?
+                </button>
+              </div>
+            )}
+            {forgot && <Turnstile key={attempt} onToken={setVerification} />}
+            <div className="error" role="alert">
+              {error}
+            </div>
+            {notice && (
+              <p className="hint" role="status">
+                {notice}
+              </p>
+            )}
+            <button className="btn wide" disabled={busy || (forgot && !verification)}>
+              {busy
+                ? 'Working…'
+                : login
+                  ? 'Sign in as ' + role
+                  : forgot
+                    ? 'Send recovery email'
+                    : 'Save password'}
+              {login && (
+                <svg
+                  className="icon"
+                  width="21"
+                  height="21"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 12h16m-7-7 7 7-7 7" />
+                </svg>
+              )}
+            </button>
+          </form>
+          {login ? (
+            <p className="tip">
+              <Icon name="Info" size={16} />
+              Use your registered email address
+            </p>
+          ) : (
+            <button type="button" disabled={busy} className="link gapTop" onClick={() => change('login')}>
+              Back to sign in
+            </button>
+          )}
+        </div>
+      </article>
+    </main>
+  )
 }

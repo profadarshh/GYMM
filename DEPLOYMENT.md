@@ -16,7 +16,7 @@
 | BREVO_API_KEY | Transactional email key from the local .env. |
 | SENDER_EMAIL | Verified sender address from Brevo. |
 
-3. Apply the Blueprint. Startup runs the database migrations, then queues a real owner setup email on a new database. Check the assigned Render URL with `/healthz` appended. Expect HTTP 200 and OK. The same origin serves the Next.js frontend and API.
+3. Apply the Blueprint. Startup runs the database migrations, then queues a real owner setup email on a new database. Check the assigned Render URL with `/healthz` appended. Expect HTTP 200 and OK. Render serves the API and Vercel serves the Next.js frontend.
 4. Set `BACKEND_API_URL` on Vercel to `https://apii.algions.com` (the gateway also accepts the legacy `RENDER_API_ORIGIN` during migration). Redeploy Vercel and test `/api/health` through the frontend. If the initial setup link expired, use Forgot password on the owner portal.
 5. Code auto-deployment is off. Use **Manual Deploy → Deploy latest commit** for later releases. Blueprint configuration sync is separate. Change existing secrets through the service Environment page. Production does not allow Wi-Fi test check-ins. Configure the gym GPS before testing attendance.
 
@@ -24,7 +24,7 @@
 
 The deployment is split by runtime. Vercel is the frontend deployment. Set its
 Root Directory to `frontend`. It builds the Next.js application from the
-frontend `app`, `public`, `ui` and `scripts` directories. `.vercelignore` excludes the backend
+frontend `app`, `public` and `scripts` directories. `.vercelignore` excludes the backend
 MVC/API code, migrations, tests, Docker files, certificates and Render’s
 blueprint from the Vercel upload.
 
@@ -54,3 +54,9 @@ Use the Vercel frontend configuration for the frontend build and the repository 
 ## Backup and restore
 
 Use PostgreSQL tools with credentials supplied by a secret store. Run pg_dump -Fc -f gym.dump against the source database and pg_restore --exit-on-error --no-owner -d gym_restore gym.dump against a new empty database. Encrypt and restrict the archive. Compare counts and test login and attendance with outbound delivery isolated. Stop writes before switching databases. Never restore over the live database during a rehearsal.
+
+## Public gym name and password recovery
+
+In the Vercel project for this domain, open Settings → Environment Variables. Set `GYM_NAME` to the exact public gym name for Production, then redeploy the frontend. The intro, sign-in form and browser title use it before login. If it is empty, the frontend reads `NEXT_PUBLIC_GYM_NAME` and finally falls back to “Gym Portal”. After authentication, the name saved in the owner’s gym settings takes precedence. Changing the Vercel value does not edit the database.
+
+For Forgot password, configure the public `TURNSTILE_SITE_KEY` on Vercel and its matching private `TURNSTILE_SECRET_KEY` on Render. The gateway also accepts `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, or reads the public key from Render’s `/api/public-config` if both Vercel keys are blank. Allow the production hostname in the Cloudflare widget. Keep the secret on Render. Use a separate test widget for local development.

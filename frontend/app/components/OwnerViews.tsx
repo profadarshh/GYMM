@@ -1,62 +1,517 @@
 'use client'
-
-import { FormEvent, useMemo, useState, type ReactNode } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
-import { api, formatDate, formatStamp, money, Member, Plan, PortalState } from '../lib/api'
+import { useState } from 'react'
+import { usePathname, useSearchParams } from 'next/navigation'
+import { api, formatDate, formatStamp, money, type Member, type Plan } from '../lib/api'
 import { Icon } from './Icon'
+import {
+  Avatar,
+  PageHead,
+  Card,
+  Sheet,
+  Row,
+  KV,
+  Empty,
+  Badge,
+  active,
+  useAction,
+  useGo,
+  type Props,
+} from './Shared'
+import { Attendance } from './Attendance'
+import { Dashboard } from './Dashboard'
+import { Notifications, Profile, Settings } from './Account'
+import { PersonalQr, QRPage } from './Scanner'
+import { Reports } from './Reports'
 
-type Props = { state: PortalState; refresh: () => Promise<void> }
-const today = () => new Date().toISOString().slice(0, 10)
-const statusClass = (validity?: string) => validity === 'Active' ? 'good' : validity === 'Expiring soon' ? 'warn' : 'bad'
-
-function PageHead({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) { return <div className="pagehead"><div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{action && <div className="tools">{action}</div>}</div> }
-function MemberRow({ member, onClick }: { member: Member; onClick: () => void }) { return <button className="row person" onClick={onClick}><span className="avatar">{member.name.split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase()}</span><span className="grow"><strong>{member.name}</strong><small>{member.email} · {member.code || 'Member'}</small></span><span className="right"><span className={`tag ${statusClass(member.validity)}`}>{member.validity || member.status}</span><small>{member.expires_on ? formatDate(member.expires_on) : 'No plan'}</small></span><Icon name="ChevronRight" size={18} /></button> }
-function Card({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) { return <section className="card"><div className="ph"><h2>{title}</h2>{action}</div>{children}</section> }
-function ActionButton({ children, onClick, kind = 'btn' }: { children: ReactNode; onClick?: () => void; kind?: string }) { return <button className={kind} onClick={onClick}>{children}</button> }
-
-function Dashboard({ state, refresh }: Props) {
-  const active = state.members.filter(m => m.validity === 'Active').length
-  const expiring = state.members.filter(m => m.validity === 'Expiring soon').length
-  const recent = state.visits.slice(0, 6)
-  const counts = Array.from({ length: 7 }, (_, index) => { const day = new Date(); day.setDate(day.getDate() - (6 - index)); const value = day.toISOString().slice(0, 10); return { day: value, count: state.visits.filter(v => v.gym_date === value).length } })
-  return <div className="content"><PageHead title="Gym overview" sub={formatDate(state.gym.today)} action={<ActionButton kind="btn lime" onClick={() => document.getElementById('quick-add')?.scrollIntoView({ behavior: 'smooth' })}><Icon name="Plus" size={18} />Add member</ActionButton>} />
-    <div className="ownerGrid"><section className="iron"><div className="ironTitle">Today’s check-ins</div><div className="ironMetric"><strong className="counter">{state.visits.filter(v => v.gym_date === state.gym.today).length}</strong></div><div className="ironActions"><ActionButton kind="btn" onClick={() => location.assign('/owner/attendance')}><Icon name="CalendarCheck" size={18} />View attendance</ActionButton><ActionButton kind="btn" onClick={() => location.assign('/owner/qr')}><Icon name="QrCode" size={18} />Show QR</ActionButton></div></section>
-      <Card title="Last 7 days"><div className="lifts" style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 8, alignItems: 'end', minHeight: 150 }}>{counts.map(item => <div key={item.day} style={{ display: 'grid', gap: 6, justifyItems: 'center' }}><strong>{item.count}</strong><div style={{ width: '100%', maxWidth: 32, height: Math.max(8, item.count * 28), borderRadius: 8, background: 'var(--action)' }} /><small>{new Date(`${item.day}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short' })}</small></div>)}</div></Card></div>
-    <div className="stats"><div className="stat"><span className="symbol"><Icon name="UsersRound" /></span><span className="statlabel">Total members</span><b>{state.members.length}</b></div><div className="stat"><span className="symbol"><Icon name="BadgeCheck" /></span><span className="statlabel">Active plans</span><b>{active}</b></div><div className="stat"><span className="symbol"><Icon name="Clock3" /></span><span className="statlabel">Expiring soon</span><b>{expiring}</b></div><div className="stat"><span className="symbol"><Icon name="CalendarCheck" /></span><span className="statlabel">Visits this month</span><b>{state.visits.length}</b></div></div>
-    <div className="two"><Card title="Recent check-ins" action={<button className="link" onClick={() => location.assign('/owner/attendance')}>View all</button>}>{recent.length ? <div className="rows">{recent.map(visit => { const member = state.members.find(item => item.id === visit.member_id); return <div className="row visitor" key={visit.id}><span className="avatar">{member?.name.slice(0, 1) || '?'}</span><span className="grow"><strong>{member?.name || 'Member'}</strong><small>{formatDate(visit.gym_date)}</small></span><span className="method"><Icon name={visit.method === 'qr' ? 'QrCode' : 'UserRound'} size={15} />{visit.method}</span><span className="time">{formatStamp(visit.checked_in_at)}</span></div>})}</div> : <div className="empty"><Icon name="CalendarCheck" size={28} /><h3>No check-ins yet</h3><p>Attendance recorded by the backend will appear here.</p></div>}</Card><Card title="Memberships" action={<button className="link" onClick={() => location.assign('/owner/plans')}>Plans</button>}>{(state.plans || []).map(plan => <div className="row" key={plan.id}><span className="symbol"><Icon name="CreditCard" /></span><span className="grow"><strong>{plan.name}</strong><small>{plan.duration_days} days · {money(plan.price_paise)}</small></span><b>{state.members.filter(member => member.plan_id === plan.id).length}</b></div>)}</Card></div>
-    <Card title="Members needing attention" action={<button className="btn small" onClick={refresh}><Icon name="RefreshCw" size={16} />Refresh</button>}>{state.members.filter(m => m.validity === 'Expiring soon' || m.status !== 'active').slice(0, 4).map(member => <MemberRow key={member.id} member={member} onClick={() => location.assign(`/owner/members/${member.id}`)} />)}{!state.members.some(m => m.validity === 'Expiring soon' || m.status !== 'active') && <p>No members need attention today.</p>}</Card>
-    <div id="quick-add"><MemberEditor state={state} refresh={refresh} compact /></div>
-  </div>
+function Editor({ state, refresh, member, close }: { member?: Member; close: () => void } & Props) {
+  const { run, busy, error } = useAction()
+  return (
+    <Sheet title={member ? 'Edit member' : 'Add member'} close={close}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          const data = Object.fromEntries(new FormData(e.currentTarget))
+          void run(async () => {
+            await api(member ? 'edit' : 'create', { ...data, id: member?.id })
+            await refresh()
+            close()
+          })
+        }}
+      >
+        <label>
+          Full name
+          <input name="name" defaultValue={member?.name} maxLength={80} required />
+        </label>
+        <label>
+          Email address
+          <input name="email" type="email" defaultValue={member?.email} readOnly={!!member} required />
+        </label>
+        <label>
+          Phone
+          <input name="phone" type="tel" defaultValue={member?.phone} required />
+        </label>
+        {!member && (
+          <>
+            <label>
+              Plan
+              <select name="plan" required defaultValue="">
+                <option value="">Choose a plan</option>
+                {state.plans
+                  ?.filter((p) => !p.archived)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} · {money(p.price_paise)}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              Start date
+              <input name="start" type="date" required defaultValue={state.gym.today} />
+            </label>
+          </>
+        )}
+        <label>
+          Notes
+          <textarea name="notes" defaultValue={member?.notes} maxLength={1000} />
+        </label>
+        {error}
+        <button className="btn wide" disabled={busy}>
+          {member ? 'Save changes' : 'Add member'}
+        </button>
+      </form>
+    </Sheet>
+  )
 }
 
-function MemberEditor({ state, refresh, member, compact = false }: Props & { member?: Member; compact?: boolean }) {
-  const [busy, setBusy] = useState(false); const [error, setError] = useState('')
-  const [form, setForm] = useState({ name: member?.name || '', email: member?.email || '', phone: member?.phone || '', notes: member?.notes || '', plan: member?.plan_id || '', start: today() })
-  const change = (key: string, value: string) => setForm(current => ({ ...current, [key]: value }))
-  async function submit(event: FormEvent) { event.preventDefault(); setBusy(true); setError(''); try { await api(member ? 'edit' : 'create', member ? { id: member.id, name: form.name, email: form.email, phone: form.phone, notes: form.notes } : { ...form, plan: form.plan }); await refresh(); if (!member) setForm({ name: '', email: '', phone: '', notes: '', plan: '', start: today() }) } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to save member.') } finally { setBusy(false) } }
-  return <Card title={member ? 'Edit member' : 'Add member'}>{!compact || !member ? <form className="app-form" onSubmit={submit}><label>Name<input value={form.name} onChange={e => change('name', e.target.value)} required maxLength={80} /></label><label>Email<input type="email" value={form.email} onChange={e => change('email', e.target.value)} required /></label><label>Phone<input value={form.phone} onChange={e => change('phone', e.target.value)} required /></label>{!member && <label>Plan<select value={form.plan} onChange={e => change('plan', e.target.value)} required><option value="">Choose a plan</option>{(state.plans || []).filter(plan => !plan.archived).map(plan => <option key={plan.id} value={plan.id}>{plan.name} · {money(plan.price_paise)}</option>)}</select></label>}<label>Notes<textarea value={form.notes} onChange={e => change('notes', e.target.value)} maxLength={1000} /></label><p className="error" role="alert">{error}</p><button className="btn lime" disabled={busy}>{busy ? 'Saving…' : member ? 'Save member' : 'Create member'}</button></form> : null}</Card>
+function MemberDetails({ member: m, close, ...props }: Props & { member: Member; close: () => void }) {
+  const params = useSearchParams()
+  const [mode, setMode] = useState(params.has('renew') ? 'renew' : 'details')
+  const { run, busy, error } = useAction()
+  const plans = props.state.plans?.filter((p) => !p.archived) || []
+  const [plan, setPlan] = useState(plans.find((p) => p.id === m.plan_id) || plans[0])
+  function change(op: string, body = {}) {
+    void run(async () => {
+      await api(op, { id: m.id, ...body })
+      await props.refresh()
+      close()
+    })
+  }
+  if (mode === 'edit') return <Editor member={m} {...props} close={close} />
+  if (mode === 'renew')
+    return (
+      <Sheet title="Renew membership" close={close}>
+        <div className="miniuser">
+          <Avatar person={m} />
+          <h3>{m.name}</h3>
+        </div>
+        <label>
+          Plan
+          <select value={plan?.id} onChange={(e) => setPlan(plans.find((p) => p.id === e.target.value)!)}>
+            {plans.map((p) => (
+              <option value={p.id} key={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {plan ? (
+          <>
+            <KV label="Duration">{duration(plan)}</KV>
+            <KV label="Amount">{money(plan.price_paise)}</KV>
+            <button
+              className="btn wide gapTop"
+              disabled={busy}
+              onClick={() => change('renew', { plan: plan.id })}
+            >
+              Renew membership
+            </button>
+          </>
+        ) : (
+          <Empty title="Create a plan first" />
+        )}
+        {error}
+      </Sheet>
+    )
+  return (
+    <Sheet title="Member details" close={close}>
+      <div className="identity">
+        <Avatar person={m} />
+        <h2>{m.name}</h2>
+        <small>{m.code}</small>
+        <Badge member={m} />
+      </div>
+      <KV label="Email">{m.email}</KV>
+      <KV label="Phone">{m.phone || '—'}</KV>
+      <KV label="Plan">{m.plan || 'Unassigned'}</KV>
+      <KV label="Expiry">{formatDate(m.expires_on)}</KV>
+      <div className="pair gapTop">
+        <button className="btn outline" onClick={() => setMode('edit')}>
+          Edit member
+        </button>
+        <button className="btn" onClick={() => setMode('renew')}>
+          Renew
+        </button>
+      </div>
+      <PersonalQr id={m.id} />
+      {m.status === 'pending' ? (
+        <Row
+          icon="Mail"
+          title="Resend invitation"
+          onClick={() => {
+            if (confirm('Resend invitation?')) change('invite')
+          }}
+        />
+      ) : (
+        <Row
+          icon="CirclePause"
+          title={m.status === 'active' ? 'Suspend account' : 'Activate account'}
+          onClick={() => {
+            if (confirm('Change account status for ' + m.name + '?'))
+              change('status', { status: m.status === 'active' ? 'suspended' : 'active' })
+          }}
+        />
+      )}
+      {error}
+    </Sheet>
+  )
+}
+function Members(props: Props) {
+  const {
+    state: { members, plans },
+    refresh,
+  } = props
+  const params = useSearchParams(),
+    go = useGo()
+  const id = usePathname().split('/')[3]
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState(params.get('filter') || 'all')
+  const [plan, setPlan] = useState(params.get('plan') || '')
+  const [mode, setMode] = useState(params.has('add') ? 'add' : '')
+  const [sort, setSort] = useState(filter === 'expiring' ? 'Expiry' : 'Newest')
+  const { run, error } = useAction()
+  const close = () => {
+    setMode('')
+    if (id || params.has('add')) go('members')
+  }
+  const member = members.find((m) => m.id === id)
+  const list = members.filter(
+    (m) =>
+      (!plan || m.plan_id === plan) &&
+      [m.name, m.email, m.phone, m.code].join(' ').toLowerCase().includes(query.trim().toLowerCase()) &&
+      (filter === 'all' ||
+        (filter === 'active' && active(m)) ||
+        (filter === 'expiring' && active(m) && m.validity === 'Expiring soon') ||
+        (filter === 'expired' && m.validity === 'Expired') ||
+        (filter !== 'active' && (filter === m.status || filter === m.validity?.toLowerCase()))),
+  )
+  if (sort === 'Name') list.sort((a, b) => a.name.localeCompare(b.name))
+  if (sort === 'Expiry') list.sort((a, b) => (a.expires_on || 'z').localeCompare(b.expires_on || 'z'))
+  return (
+    <>
+      <PageHead
+        title="Members"
+        sub={members.length + ' members'}
+        action={
+          <button className="btn" onClick={() => setMode('add')}>
+            <Icon name="Plus" size={19} />
+            Add member
+          </button>
+        }
+      />
+      <div className="toolbar">
+        <div className="search">
+          <Icon name="Search" />
+          <input
+            type="search"
+            placeholder="Find a member"
+            aria-label="Find a member"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+        <button className="btn outline" onClick={() => setMode('filters')}>
+          <Icon name="SlidersHorizontal" size={19} />
+          Filters
+        </button>
+        <button className="ico" aria-label="Refresh members" onClick={() => run(refresh)}>
+          <Icon name="RefreshCw" />
+        </button>
+      </div>
+      <div className="chips">
+        {['All', 'Active', 'Expiring', 'Expired'].map((k) => (
+          <button
+            key={k}
+            className={filter === k.toLowerCase() ? 'active' : ''}
+            onClick={() => setFilter(k.toLowerCase())}
+          >
+            {k}
+          </button>
+        ))}
+      </div>
+      <section className="card" id="results">
+        <div className="ph resulthead">
+          <small>
+            {plans?.find((p) => p.id === plan)?.name || filter[0]?.toUpperCase() + filter.slice(1)} (
+            {list.length})
+          </small>
+          {(query || filter !== 'all' || plan) && (
+            <button
+              className="link"
+              onClick={() => {
+                setQuery('')
+                setFilter('all')
+                setPlan('')
+              }}
+            >
+              Clear
+            </button>
+          )}
+          <button className="link small" onClick={() => setMode('sort')}>
+            <Icon name="ArrowUpDown" size={16} />
+            {sort}
+          </button>
+        </div>
+        {error}
+        {!!list.length && (
+          <div className="columnHead memberLine">
+            {['Member', 'Email address', 'Plan', 'Expiry', 'Status'].map((t) => (
+              <span key={t}>{t}</span>
+            ))}
+          </div>
+        )}
+        {list.map((m) => (
+          <button key={m.id} className="row memberLine" onClick={() => go('members/' + m.id)}>
+            <Avatar person={m} />
+            <span className="grow">
+              <strong>{m.name}</strong>
+              <small className="desktopDetail">{m.code}</small>
+              <small className="mobileDetail">
+                {query ? m.email + ' · ' : ''}
+                {m.plan || 'Unassigned'} · {formatDate(m.expires_on)}
+              </small>
+            </span>
+            <span className="desktopDetail emailCol">{m.email}</span>
+            <span className="desktopDetail">{m.plan || 'Unassigned'}</span>
+            <span className="desktopDetail">{formatDate(m.expires_on)}</span>
+            <Badge member={m} />
+            <Icon name="ChevronRight" size={17} />
+          </button>
+        ))}
+        {!list.length && (
+          <Empty title="No members found" sub="Try another name or clear filters." icon="Search" />
+        )}
+      </section>
+      {member && <MemberDetails member={member} {...props} close={close} />}
+      {mode === 'add' && <Editor {...props} close={close} />}
+      {mode === 'filters' && (
+        <Sheet title="Filters" close={close}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              close()
+            }}
+          >
+            <label>
+              Status
+              <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+                {[
+                  'All',
+                  'Active',
+                  'Expiring',
+                  'Expired',
+                  'Upcoming',
+                  'Pending',
+                  'Suspended',
+                  'Unassigned',
+                ].map((t) => (
+                  <option key={t} value={t.toLowerCase()}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Plan
+              <select value={plan} onChange={(e) => setPlan(e.target.value)}>
+                <option value="">All plans</option>
+                {plans?.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="btn">Show members</button>
+          </form>
+        </Sheet>
+      )}
+      {mode === 'sort' && (
+        <Sheet title="Sort by" close={close}>
+          {['Newest', 'Name', 'Expiry'].map((t) => (
+            <Row
+              key={t}
+              title={t}
+              icon="ArrowUpDown"
+              onClick={() => {
+                setSort(t)
+                close()
+              }}
+            />
+          ))}
+        </Sheet>
+      )}
+    </>
+  )
+}
+function duration(p: Plan) {
+  const n = p.months || p.duration_days
+  return n + ' ' + (p.months ? 'month' : 'day') + (n === 1 ? '' : 's')
 }
 
-function Members({ state, refresh }: Props) { const router = useRouter(); const [query, setQuery] = useState(''); const [filter, setFilter] = useState('All'); const list = useMemo(() => state.members.filter(m => (filter === 'All' || m.validity === filter) && `${m.name} ${m.email} ${m.phone} ${m.code}`.toLowerCase().includes(query.toLowerCase())), [state.members, query, filter]); return <div className="content"><PageHead title="Members" sub={`${state.members.length} registered accounts`} action={<ActionButton kind="btn lime" onClick={() => document.getElementById('member-create')?.scrollIntoView({ behavior: 'smooth' })}><Icon name="Plus" size={18} />Add member</ActionButton>} /><div className="filterbar"><div className="search"><Icon name="Search" size={18} /><input aria-label="Search members" placeholder="Search members" value={query} onChange={e => setQuery(e.target.value)} /></div><select aria-label="Filter members" value={filter} onChange={e => setFilter(e.target.value)}><option>All</option><option>Active</option><option>Expiring soon</option><option>Expired</option><option>Unassigned</option></select></div><Card title={`${list.length} members`}>{list.length ? list.map(member => <MemberRow key={member.id} member={member} onClick={() => router.push(`/owner/members/${member.id}`)} />) : <div className="empty"><Icon name="UsersRound" size={28} /><h3>No members found</h3><p>Try another search or filter.</p></div>}</Card><div id="member-create"><MemberEditor state={state} refresh={refresh} /></div></div> }
+function Plans({ state, refresh }: Props) {
+  const [edit, setEdit] = useState<Partial<Plan>>()
+  const { run, busy, error } = useAction()
+  const go = useGo()
+  const plans = state.plans?.filter((p) => !p.archived) || []
+  return (
+    <>
+      <PageHead
+        title="Plans"
+        sub={plans.length + ' membership options'}
+        action={
+          <button className="btn" onClick={() => setEdit({})}>
+            <Icon name="Plus" size={19} />
+            New plan
+          </button>
+        }
+      />
+      <div className="planGrid">
+        {plans.map((p) => {
+          const count = state.members.filter((m) => m.plan_id === p.id).length
+          const [n, unit] = duration(p).split(' ')
+          return (
+            <section className="card package" key={p.id}>
+              <div className="packInfo">
+                <div className="duration">
+                  {n}
+                  <small>{unit}</small>
+                </div>
+                <div className="grow">
+                  <h2>{p.name}</h2>
+                  <strong>{money(p.price_paise)}</strong>
+                </div>
+                <button className="ico" aria-label={'Edit ' + p.name} onClick={() => setEdit(p)}>
+                  <Icon name="Pencil" />
+                </button>
+              </div>
+              <button className="packLink" onClick={() => go('members?plan=' + p.id)}>
+                <Icon name="UsersRound" size={17} />
+                {count} {count === 1 ? 'member' : 'members'}
+                <Icon name="ChevronRight" size={17} />
+              </button>
+            </section>
+          )
+        })}
+      </div>
+      {edit && (
+        <Sheet title={edit.id ? 'Edit plan' : 'New plan'} close={() => setEdit(undefined)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              const data = Object.fromEntries(new FormData(e.currentTarget))
+              void run(async () => {
+                await api('plan', { ...data, id: edit.id })
+                await refresh()
+                setEdit(undefined)
+              })
+            }}
+          >
+            <label>
+              Plan name
+              <input name="name" required defaultValue={edit.name} />
+            </label>
+            <label>
+              Duration
+              <input
+                type="number"
+                name="duration"
+                min="1"
+                max="3650"
+                required
+                defaultValue={edit.months || edit.duration_days || 1}
+              />
+            </label>
+            <label>
+              Unit
+              <select name="unit" defaultValue={edit.id && !edit.months ? 'Days' : 'Months'}>
+                <option>Months</option>
+                <option>Days</option>
+              </select>
+            </label>
+            <label>
+              Price (₹)
+              <input
+                name="price"
+                type="number"
+                min="0"
+                step=".01"
+                required
+                defaultValue={edit.price_paise == null ? '' : edit.price_paise / 100}
+              />
+            </label>
+            {error}
+            <button className="btn wide" disabled={busy}>
+              Save plan
+            </button>
+          </form>
+        </Sheet>
+      )}
+    </>
+  )
+}
 
-function MemberDetail({ state, refresh, id }: Props & { id: string }) { const member = state.members.find(item => item.id === id); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); if (!member) return <div className="content"><div className="empty"><h3>Member not found</h3></div></div>; const renew = async () => { const plan = state.plans?.find(item => item.id === member.plan_id) || state.plans?.[0]; if (!plan) return; setBusy(true); try { await api('renew', { id, plan: plan.id }); await refresh() } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to renew membership.') } finally { setBusy(false) } }; const toggle = async () => { setBusy(true); try { await api('status', { id, status: member.status === 'active' ? 'suspended' : 'active' }); await refresh() } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to update status.') } finally { setBusy(false) } }; return <div className="content"><PageHead title={member.name} sub={`${member.code || 'Member'} · ${member.email}`} action={<ActionButton kind="btn outline" onClick={() => location.assign('/owner/members')}><Icon name="ChevronRight" size={18} />Back</ActionButton>} /><div className="two"><Card title="Membership"><div className="identity"><span className="avatar">{member.name.split(/\s+/).map(x => x[0]).join('').toUpperCase()}</span><div><h2>{member.plan || 'No plan assigned'}</h2><p>{member.starts_on ? formatDate(member.starts_on) : '—'} → {member.expires_on ? formatDate(member.expires_on) : '—'}</p></div></div><div className="pair gapTop"><button className="btn lime" onClick={renew} disabled={busy}>Renew</button><button className="btn" onClick={toggle} disabled={busy}>{member.status === 'active' ? 'Suspend' : 'Activate'}</button></div><p className="error">{error}</p></Card><Card title="Contact"><div className="kv"><span>Email</span><strong>{member.email}</strong></div><div className="kv"><span>Phone</span><strong>{member.phone || '—'}</strong></div><div className="kv"><span>Status</span><strong>{member.status}</strong></div></Card></div><MemberEditor state={state} refresh={refresh} member={member} /></div> }
-
-function Attendance({ state, refresh }: Props) { const [selected, setSelected] = useState(''); const [reason, setReason] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const manual = async (event: FormEvent) => { event.preventDefault(); setBusy(true); setError(''); try { await api('manual', { id: selected, reason }); setReason(''); await refresh() } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to record check-in.') } finally { setBusy(false) } }; return <div className="content"><PageHead title="Attendance" sub="Backend-confirmed gym visits" /><div className="two"><Card title="Manual check-in"><form className="app-form" onSubmit={manual}><label>Member<select value={selected} onChange={e => setSelected(e.target.value)} required><option value="">Choose member</option>{state.members.filter(m => m.status === 'active').map(m => <option key={m.id} value={m.id}>{m.name} · {m.code}</option>)}</select></label><label>Reason<textarea value={reason} onChange={e => setReason(e.target.value)} placeholder="Why is this being recorded manually?" required /></label><p className="error">{error}</p><button className="btn lime" disabled={busy}>{busy ? 'Recording…' : 'Record check-in'}</button></form></Card><Card title="Attendance rules"><p>Owner check-ins are validated and persisted by the existing backend. Member QR check-ins additionally require an active QR code and the configured location checks.</p></Card></div><Card title={`${state.visits.length} visits`}><div className="rows">{state.visits.map(visit => { const member = state.members.find(item => item.id === visit.member_id); return <div className="row" key={visit.id}><span className="avatar">{member?.name.slice(0, 1) || '?'}</span><span className="grow"><strong>{member?.name || 'Member'}</strong><small>{formatDate(visit.gym_date)} · {formatStamp(visit.checked_in_at)}</small></span><span className="tag">{visit.method}</span></div> })}</div></Card></div> }
-
-function Plans({ state, refresh }: Props) { const [form, setForm] = useState({ name: '', duration: '30', price: '', unit: 'Days' }); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const submit = async (event: FormEvent) => { event.preventDefault(); setBusy(true); try { await api('plan', form); setForm({ name: '', duration: '30', price: '', unit: 'Days' }); await refresh() } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to save plan.') } finally { setBusy(false) } }; return <div className="content"><PageHead title="Plans" sub="Membership plans available for assignment" /><div className="two"><Card title="New plan"><form className="app-form" onSubmit={submit}><label>Plan name<input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required /></label><label>Duration<input type="number" min="1" max="3650" value={form.duration} onChange={e => setForm({ ...form, duration: e.target.value })} required /></label><label>Unit<select value={form.unit} onChange={e => setForm({ ...form, unit: e.target.value })}><option>Days</option><option>Months</option></select></label><label>Price (INR)<input type="number" min="0" value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} required /></label><p className="error">{error}</p><button className="btn lime" disabled={busy}>{busy ? 'Saving…' : 'Save plan'}</button></form></Card><Card title="Current plans">{(state.plans || []).map(plan => <div className="row" key={plan.id}><span className="symbol"><Icon name="CreditCard" /></span><span className="grow"><strong>{plan.name}</strong><small>{plan.duration_days} days · {money(plan.price_paise)}</small></span><span className="tag">{state.members.filter(m => m.plan_id === plan.id).length} members</span></div>)}</Card></div></div> }
-
-function QRPage({ state, refresh }: Props) { const [busy, setBusy] = useState(false); const action = async (op: string) => { setBusy(true); try { await api(op, {}); await refresh() } finally { setBusy(false) } }; return <div className="content"><PageHead title="QR code" sub="Display the active gym QR for member check-in" action={<><button className="btn" onClick={() => action('generate')} disabled={busy}>Generate</button><a className="btn" href="/api/qr/pdf">Download poster</a></>} /><Card title="Active check-in code"><div className="qrpanel">{state.qr?.length ? <img src="/api/qr/svg" alt="Gym attendance QR code" /> : <div className="empty"><Icon name="QrCode" size={32} /><h3>No active QR code</h3><p>Generate a code before displaying it to members.</p></div>}{state.qr?.[0]?.payload && <div className="code">{state.qr[0].payload}</div>}{state.qr?.length ? <button className="btn outline" onClick={() => action('replace')} disabled={busy}>Replace QR code</button> : null}</div></Card></div> }
-
-function Notifications({ state, refresh }: Props) { const [busy, setBusy] = useState(''); const mark = async (id?: string) => { setBusy(id || 'all'); try { await api('read', id ? { id } : {}); await refresh() } finally { setBusy('') } }; return <div className="content"><PageHead title="Notifications" sub="Inbox and delivery activity" action={<button className="btn" onClick={() => mark()} disabled={!!busy}>Mark all read</button>} /><Card title="Inbox">{state.notes.length ? state.notes.map(note => <div key={note.id} className={`notice ${note.read_at ? '' : 'unread'}`}><span className="symbol"><Icon name="Bell" /></span><div className="grow"><strong>{note.title}</strong><p>{note.body}</p><small>{formatStamp(note.created_at)}</small></div>{!note.read_at && <button className="link" onClick={() => mark(note.id)} disabled={!!busy}>Read</button>}</div>) : <div className="empty"><Icon name="Bell" size={28} /><h3>No notifications</h3><p>Your inbox is clear.</p></div>}</Card>{(state.jobs || []).length > 0 && <Card title="Delivery history">{(state.jobs || []).map(job => <div className="row" key={job.id}><span className="symbol"><Icon name="Mail" /></span><span className="grow"><strong>{job.title || 'Notification'}</strong><small>{job.channel}</small></span><span className={`tag ${job.status === 'Delivered' || job.status === 'Accepted' ? 'good' : job.status === 'Failed' ? 'bad' : ''}`}>{job.status}</span>{job.status === 'Failed' && <button className="btn small" onClick={async () => { await api('retry', { id: job.id }); await refresh() }}>Retry</button>}</div>)}</Card>}</div> }
-
-function Settings({ state, refresh }: Props) { const [form, setForm] = useState({ name: state.gym.name, address: state.gym.address || '', contact: state.gym.contact || '', lat: String(state.gym.latitude ?? ''), lon: String(state.gym.longitude ?? ''), radius: String(state.gym.radius_m || 120), accuracy: String(state.gym.accuracy || 50), reminders: '30,15,7,3,1,0' }); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const submit = async (event: FormEvent) => { event.preventDefault(); setBusy(true); try { await api('settings', form); await refresh() } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to save settings.') } finally { setBusy(false) } }; return <div className="content"><PageHead title="Settings" sub="Gym identity, check-in and appearance controls" /><Card title="Gym settings"><form className="app-form" onSubmit={submit}>{(['name', 'address', 'contact', 'lat', 'lon', 'radius', 'accuracy', 'reminders'] as const).map(key => <label key={key}>{key === 'lat' ? 'Latitude' : key === 'lon' ? 'Longitude' : key === 'radius' ? 'Check-in radius (metres)' : key === 'accuracy' ? 'Location accuracy (metres)' : key[0].toUpperCase() + key.slice(1)}<input value={form[key]} onChange={e => setForm({ ...form, [key]: e.target.value })} required={['name', 'radius', 'accuracy', 'reminders'].includes(key)} /></label>)}<p className="field-help">Brand accent is centrally controlled by the authorized backend theme preset.</p><p className="error">{error}</p><button className="btn lime" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button></form></Card></div> }
-
-function Reports({ state }: Props) { const exportData = async (format: string) => { await api('export', { format, type: 'Attendance' }); const rows = [['Member', 'Email', 'Date', 'Method'], ...state.visits.map(v => { const m = state.members.find(item => item.id === v.member_id); return [m?.name || '', m?.email || '', v.gym_date, v.method] })]; const safe = (value: string) => String(value).replace(/^([\s=+@-])/, "'$1").replaceAll('"', '""'); if (format === 'CSV') { const csv = '\ufeff' + rows.map(row => row.map(cell => `"${safe(cell)}"`).join(',')).join('\r\n'); const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); link.download = `attendance-${today()}.csv`; link.click(); URL.revokeObjectURL(link.href) } else if (format === 'PDF') { window.print() } else { // Keep the existing open-source XLSX writer in the client export path.
-      // @ts-expect-error write-excel-file exposes its browser entry at runtime.
-      const { default: write } = await import('write-excel-file/browser'); await write(rows.map((row, index) => row.map(value => ({ value, fontWeight: index === 0 ? 'bold' : 'normal' }))), { columns: [35, 42, 18, 16].map(width => ({ width })) }).toFile(`attendance-${today()}.xlsx`) } }; return <div className="content"><PageHead title="Reports" sub="Export authorized attendance data" /><Card title="Attendance report"><div className="toolbar"><button className="btn" onClick={() => exportData('CSV')}><Icon name="Download" size={18} />CSV</button><button className="btn" onClick={() => exportData('XLSX')}><Icon name="Download" size={18} />XLSX</button><button className="btn" onClick={() => exportData('PDF')}><Icon name="Download" size={18} />PDF / print</button></div><div className="row"><span className="symbol"><Icon name="CalendarCheck" /></span><span className="grow"><strong>{state.visits.length} attendance records</strong><small>Exports use the currently authorized backend state and protect spreadsheet formula prefixes.</small></span></div></Card></div> }
-
-function Activity({ state }: Props) { return <div className="content"><PageHead title="Activity" sub="Recent audit events" /><Card title="Audit history">{state.logs?.length ? state.logs.slice(0, 60).map((log, index) => <div className="row" key={String(log.id || index)}><span className="symbol"><Icon name="History" /></span><span className="grow"><strong>{String(log.operation || 'Activity')}</strong><small>{String(log.actor || 'System')} · {formatStamp(String(log.created_at || ''))}</small></span></div>) : <div className="empty"><Icon name="History" size={28} /><h3>No activity</h3></div>}</Card></div> }
-
-function Profile({ state, refresh }: Props) { const [form, setForm] = useState({ current: '', password: '', confirm: '' }); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const submit = async (event: FormEvent) => { event.preventDefault(); if (form.password !== form.confirm) return setError('Passwords do not match.'); setBusy(true); try { await api('password', { current: form.current, password: form.password }); setForm({ current: '', password: '', confirm: '' }); setError('Password updated successfully.') } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to update password.') } finally { setBusy(false) } }; return <div className="content"><PageHead title="Profile" sub="Account and security" /><Card title="Account"><div className="identity"><span className="avatar">{state.a.name.split(/\s+/).map(x => x[0]).join('').toUpperCase()}</span><div><h2>{state.a.name}</h2><p>{state.a.email}</p></div></div></Card><Card title="Change password"><form className="app-form" onSubmit={submit}><label>Current password<input type="password" value={form.current} onChange={e => setForm({ ...form, current: e.target.value })} required /></label><label>New password<input type="password" minLength={10} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} required /></label><label>Confirm new password<input type="password" minLength={10} value={form.confirm} onChange={e => setForm({ ...form, confirm: e.target.value })} required /></label><p className="error">{error}</p><button className="btn lime" disabled={busy}>{busy ? 'Updating…' : 'Update password'}</button></form></Card></div> }
-
-export function OwnerViews({ state, refresh }: Props) { const pathname = usePathname(); const parts = pathname.split('/').filter(Boolean); const page = parts[1] || ''; const id = parts[2]; if (page === 'members' && id) return <MemberDetail state={state} refresh={refresh} id={id} />; if (page === 'members') return <Members state={state} refresh={refresh} />; if (page === 'attendance') return <Attendance state={state} refresh={refresh} />; if (page === 'plans') return <Plans state={state} refresh={refresh} />; if (page === 'qr') return <QRPage state={state} refresh={refresh} />; if (page === 'reports') return <Reports state={state} refresh={refresh} />; if (page === 'notifications') return <Notifications state={state} refresh={refresh} />; if (page === 'activity') return <Activity state={state} refresh={refresh} />; if (page === 'settings') return <Settings state={state} refresh={refresh} />; if (page === 'profile') return <Profile state={state} refresh={refresh} />; return <Dashboard state={state} refresh={refresh} /> }
+export function OwnerViews(props: Props) {
+  const page = usePathname().split('/')[2]
+  switch (page) {
+    case 'members':
+      return <Members {...props} />
+    case 'attendance':
+      return <Attendance {...props} />
+    case 'plans':
+      return <Plans {...props} />
+    case 'qr':
+      return <QRPage {...props} />
+    case 'reports':
+      return <Reports {...props} />
+    case 'notifications':
+      return <Notifications {...props} />
+    case 'settings':
+      return <Settings {...props} />
+    case 'profile':
+      return <Profile {...props} />
+    case 'activity':
+      return (
+        <>
+          <PageHead title="Activity" />
+          <Card title="Activity log">
+            {props.state.logs?.length ? (
+              props.state.logs.map((entry) => (
+                <Row
+                  key={String(entry.id)}
+                  icon="History"
+                  title={String(entry.operation)}
+                  sub={String(entry.actor || 'System')}
+                  end={<small>{formatStamp(String(entry.created_at))}</small>}
+                />
+              ))
+            ) : (
+              <Empty title="No recent activity" />
+            )}
+          </Card>
+        </>
+      )
+    default:
+      return <Dashboard state={props.state} />
+  }
+}

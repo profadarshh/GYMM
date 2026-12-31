@@ -22,8 +22,10 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     if (Number(request.headers.get('content-length')) > 5242880) return new Response(null, {status:413})
   }
   if (!allowed(path, request.method)) return Response.json({ code: 'NOT_FOUND', error: 'Not found' }, { status: 404 })
-  if (path.length === 1 && path[0] === 'public-config' && request.method === 'GET')
-    return Response.json({ turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '' }, { headers: { 'Cache-Control': 'no-store' } })
+  const publicConfig = path.length === 1 && path[0] === 'public-config'
+  const siteKey = process.env.TURNSTILE_SITE_KEY?.trim() || process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim()
+  if (publicConfig && siteKey)
+    return Response.json({ turnstileSiteKey: siteKey }, { headers: { 'Cache-Control': 'no-store' } })
   const validOrigin = process.env.NODE_ENV === 'production'
     ? /^https:\/\/[^/]+(?:\/[^/]*)?$/i.test(backendOrigin)
     : /^https?:\/\/[^/]+(?:\/[^/]*)?$/i.test(backendOrigin)
@@ -44,7 +46,16 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     cache: 'no-store',
     signal: AbortSignal.timeout(30000),
   })
+  if (publicConfig) {
+    const data = await response.json().catch(() => null)
+    return Response.json({ turnstileSiteKey: data?.turnstileSiteKey || '' }, {
+      status: response.ok ? 200 : 503, headers: { 'Cache-Control': 'no-store' },
+    })
+  }
   const responseHeaders = new Headers(response.headers)
+  // Node has decompressed the upstream body. Never forward its old byte length.
+  responseHeaders.delete('content-encoding')
+  responseHeaders.delete('content-length')
   const getSetCookie = (response.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie
   const cookies = getSetCookie
     ? getSetCookie.call(response.headers)

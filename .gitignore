@@ -36,3 +36,5 @@ playwright-report/
 test-results/
 *.tsbuildinfo
 /*-report.json
+
+/frontend/app/reference-icons.tsx

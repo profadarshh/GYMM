@@ -5,10 +5,11 @@ test('startup renders a usable shell and does not expose a branded default', asy
   const consoleErrors = []
   page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()) })
   await page.goto('/login', { waitUntil: 'domcontentloaded' })
-  await expect(page.locator('body')).toBeVisible()
+  await expect(page.locator('#app:not([inert])')).toBeVisible()
+  await expect(page.getByRole('button',{name:'Sign in as owner'})).toBeVisible()
   await expect(page.locator('#app')).toBeVisible()
-  await expect(page.locator('text=Muscle Factory')).toHaveCount(0)
-  await expect(page.locator('text=Algions Gym')).toHaveCount(0)
+  const name = process.env.GYM_NAME?.trim() || process.env.NEXT_PUBLIC_GYM_NAME?.trim() || 'Gym Portal'
+  await expect(page.locator('.authPic .brand span')).toHaveText(name)
   const results = await new AxeBuilder({ page }).analyze()
   expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([])
   expect(consoleErrors.filter(error => !/failed to fetch|network|backend|failed to load resource/i.test(error))).toEqual([])
