@@ -113,3 +113,17 @@ html.still *,html.still *::before,html.still *::after { animation-duration:.01ms
 .adViewport img { cursor:zoom-in; max-height:calc(92dvh - 64px); }
 .adViewport.enlarged { width:min(92vw,850px); }
 .adViewport.enlarged img { cursor:zoom-out; width:180%; max-width:none; max-height:none; }
+aside nav {min-height:0;overflow-y:auto}
+.gymMap {height:240px;isolation:isolate;margin-bottom:12px;border-radius:var(--r)}
+.gymPin {background:var(--ink);border:3px solid var(--soft);border-radius:50%}
+.revenueBar {display:flex;align-items:center;gap:10px;margin:12px 0}
+.revenueBar progress {flex:1;min-width:0;accent-color:var(--ink)}
+.invoicePaper {overflow-wrap:anywhere}
+@media print {
+ body:has(.invoicePaper) {overflow:visible!important}
+ main:has(.invoicePaper) > :not(dialog),dialog:has(.invoicePaper) .sheethead,dialog:has(.invoicePaper) .sheetbody > :not(.invoicePaper) {display:none!important}
+ dialog.sheet:has(.invoicePaper),dialog.sheet:has(.invoicePaper) * {max-height:none!important;overflow:visible!important}
+ dialog.sheet:has(.invoicePaper) {display:block!important;position:absolute;inset:0;margin:0;width:100%;max-width:none;background:white;box-shadow:none}
+ dialog.sheet:has(.invoicePaper)::backdrop {background:none}
+ .invoicePaper,.invoicePaper * {visibility:visible!important;color:black!important}
+}

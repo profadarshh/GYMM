@@ -59,6 +59,7 @@ async function fixture(page, failures = 0) {
       account = role === 'admin' ? { ...member, id: 'admin1', role: 'admin', name: 'Gym Owner' } : member
     }
     if (path === '/api/logout') account = undefined
+    if (path === '/api/visits') return route.fulfill({json:{visits:data.visits}})
     if (path === '/api/state')
       return account
         ? route.fulfill({ json: { ...data, a: account } })

@@ -40,6 +40,7 @@ export type Visit = {
   member_id: string
   gym_date: string
   checked_in_at: string
+  checked_out_at?: string | null
   method: 'qr' | 'manual'
   reason?: string
 }
@@ -69,6 +70,8 @@ export type PortalState = {
   gym: Gym
   members: Member[]
   visits: Visit[]
+  daily?: Array<{gym_date:string;total:number}>
+  preferences?: {dark:boolean;accent:string;still:boolean;alerts:boolean} | null
   history: Array<Record<string, string | number | boolean | null>>
   notes: Notice[]
   ads: Array<{ id: string; title: string; body: string }>
@@ -113,7 +116,7 @@ export async function api<T = Record<string, unknown>>(
     })
     const data = await response.json().catch(() => null)
     if (!response.ok) {
-      if (response.status === 401 && !path.startsWith('auth/') && path !== 'state')
+      if (response.status === 401 && !path.startsWith('auth/') && path.split('?')[0] !== 'state')
         window.dispatchEvent(new Event('gym-session-ended'))
       throw new ApiError(
         data?.error || 'Request failed. Try again later.',

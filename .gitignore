@@ -38,6 +38,7 @@ test-results/
 /*-report.json
 
 /frontend/app/reference-icons.tsx
+/frontend/public/v3/
 
 /android/.gradle/
 /android/**/build/

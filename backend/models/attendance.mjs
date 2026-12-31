@@ -54,7 +54,7 @@ export async function attendance({ q, a, b, op, id, admin, g, log, onLan, lanTes
     const reason = admin && op === 'manual' ? b.reason : onLan ? 'Local HTTPS test check-in (GPS skipped)' : null
     const member = { id:m.id, code:m.code, name:m.name, avatar:!!m.avatar, validity:m.validity }
     const [v] = await q(
-      'insert into attendance values(gen_random_uuid(),$1,current_date,now(),$2,$3,$4) on conflict(member_id,gym_date) do nothing returning *',
+      'insert into attendance(id,member_id,gym_date,checked_in_at,method,actor_id,reason) values(gen_random_uuid(),$1,current_date,now(),$2,$3,$4) on conflict(member_id,gym_date) do nothing returning *',
       m.id, op === 'manual' ? 'manual' : 'qr', a.id, reason,
     )
     if (!v) {
@@ -69,7 +69,7 @@ export async function attendance({ q, a, b, op, id, admin, g, log, onLan, lanTes
     const [v] = await q('select * from attendance where id=$1 for update', id)
     check(v && b.reason?.trim() && /^\d\d:\d\d$/.test(b.time))
     const [updated] = await q(
-      'update attendance set checked_in_at=gym_date+$1::time where id=$2 and gym_date+$1::time<=now() returning *',
+      'update attendance set checked_in_at=gym_date+$1::time where id=$2 and gym_date+$1::time<=coalesce(checked_out_at,now()) returning *',
       b.time,
       id,
     )

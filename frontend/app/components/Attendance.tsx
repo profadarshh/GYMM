@@ -6,7 +6,7 @@ import { Icon } from './Icon'
 import { method, time, VisitRow } from './Dashboard'
 import { useGo, PageHead, Empty, Row, Sheet, KV, useAction, type Props } from './Shared'
 
-export function useVisits(state: PortalState, from: string, to: string) {
+export function useVisits(state: PortalState, from: string, to: string, enabled = true) {
   const [result, setResult] = useState<{ key: string; visits: Visit[] }>()
   const [error, setError] = useState('')
   const key = from + ':' + to
@@ -17,7 +17,8 @@ export function useVisits(state: PortalState, from: string, to: string) {
       setError('Choose a valid date range.')
       return
     }
-    api<PortalState>('state?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to))
+    if (!enabled) return
+    api<{ visits: Visit[] }>('visits?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to))
       .then((data) => {
         if (current) setResult({ key, visits: data.visits })
       })
@@ -27,8 +28,12 @@ export function useVisits(state: PortalState, from: string, to: string) {
     return () => {
       current = false
     }
-  }, [state, key, from, to])
-  return { visits: result?.key === key ? result.visits : [], pending: result?.key !== key && !error, error }
+  }, [state, key, from, to, enabled])
+  return {
+    visits: result?.key === key ? result.visits : [],
+    pending: enabled && result?.key !== key && !error,
+    error,
+  }
 }
 
 export function Attendance({ state, refresh }: Props) {
@@ -50,6 +55,8 @@ export function Attendance({ state, refresh }: Props) {
   last.setUTCMonth(last.getUTCMonth() + 1, 0)
   const { visits, pending, error: failure } = useVisits(state, first, last.toISOString().slice(0, 10))
   const list = visits.filter((v) => !day || day === v.gym_date)
+  const totals = new Map<string, number>()
+  for (const v of visits) totals.set(v.gym_date, (totals.get(v.gym_date) || 0) + 1)
   function move(n: number) {
     const d = new Date(first + 'T12:00Z')
     d.setUTCMonth(d.getUTCMonth() + n)
@@ -118,7 +125,7 @@ export function Attendance({ state, refresh }: Props) {
                 ))}
                 {Array.from({ length: last.getUTCDate() }, (_, i) => {
                   const date = month + '-' + String(i + 1).padStart(2, '0')
-                  const count = visits.filter((v) => v.gym_date === date).length
+                  const count = totals.get(date) || 0
                   return (
                     <button
                       key={date}
@@ -185,6 +192,26 @@ export function Attendance({ state, refresh }: Props) {
           <KV label="Member">{state.members.find((m) => m.id === visit.member_id)?.name}</KV>
           <KV label="Time">{formatStamp(visit.checked_in_at)}</KV>
           <KV label="Method">{method(visit)}</KV>
+          {visit.checked_out_at ? (
+            <KV label="Checked out">{formatStamp(visit.checked_out_at)}</KV>
+          ) : (
+            visit.gym_date === state.gym.today && (
+              <button
+                className="btn wide gapTop"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    await api('checkout', { id: visit.id })
+                    await refresh()
+                    setVisit(undefined)
+                  })
+                }
+              >
+                Check out
+              </button>
+            )
+          )}
+          {!owner && error}
           {owner && (
             <form
               className="gapTop"

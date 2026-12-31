@@ -2,6 +2,7 @@
 import { useState, useRef, type FormEvent } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { api, formatStamp, type Notice } from '../lib/api'
+import LocationFields from './LocationFields'
 import { Icon } from './Icon'
 import { usePortal } from './PortalProvider'
 import { SignOut } from './PortalShell'
@@ -146,39 +147,10 @@ export function Settings({ state, refresh }: Props) {
   const params = useSearchParams()
   const [edit, setEdit] = useState(owner && params.has('gym'))
   const [popup, setPopup] = useState(false)
-  const settingsForm = useRef<HTMLFormElement>(null)
+
   const [locating, setLocating] = useState(false)
-  const [locationMessage, setLocationMessage] = useState('')
   const { busy, run, error } = useAction()
   const toggle = (on: boolean) => <span className={'toggle ' + (on ? 'checked' : '')} />
-  function useCurrentLocation() {
-    if (!navigator.geolocation) {
-      setLocationMessage('Location is unavailable in this browser.')
-      return
-    }
-    setLocating(true)
-    setLocationMessage('Finding the device location…')
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const form = settingsForm.current
-        if (form) {
-          ;(form.elements.namedItem('lat') as HTMLInputElement).value = position.coords.latitude.toFixed(6)
-          ;(form.elements.namedItem('lon') as HTMLInputElement).value = position.coords.longitude.toFixed(6)
-        }
-        setLocating(false)
-        setLocationMessage('Location found. Save changes to use these coordinates.')
-      },
-      (reason) => {
-        setLocating(false)
-        setLocationMessage(
-          reason.code === reason.PERMISSION_DENIED
-            ? 'Allow location access in the browser settings, then try again.'
-            : 'Could not get the current location. Check GPS and network access.',
-        )
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
-    )
-  }
   async function push() {
     let token = ''
     if (!state.deviceEnabled) {
@@ -284,11 +256,11 @@ export function Settings({ state, refresh }: Props) {
       </div>
       {popup && <PopupManager close={() => setPopup(false)} />}
       {edit && (
-        <Sheet title="Gym settings" close={() => setEdit(false)}>
+        <Sheet title="Gym settings" close={() => {setLocating(false);setEdit(false)}}>
           <form
-            ref={settingsForm}
             onSubmit={(e) => {
               e.preventDefault()
+              if (locating) return
               const data = Object.fromEntries(new FormData(e.currentTarget))
               void run(async () => {
                 await api('settings', data)
@@ -309,45 +281,13 @@ export function Settings({ state, refresh }: Props) {
               Contact
               <input name="contact" defaultValue={g.contact || ''} />
             </label>
-            <div className="locationTools" role="group" aria-label="Automatic location">
-              <span>
-                <strong>Gym location</strong>
-                <small>{locationMessage || 'Use the device GPS to fill latitude and longitude.'}</small>
-              </span>
-              <button type="button" className="btn outline" disabled={busy || locating} onClick={useCurrentLocation}>
-                <Icon name="MapPin" size={18} />
-                {locating ? 'Finding…' : 'Use current location'}
-              </button>
-            </div>
-            <label>
-              Latitude
-              <input name="lat" type="number" step="any" min="-90" max="90" defaultValue={g.latitude ?? ''} />
-            </label>
-            <label>
-              Longitude
-              <input
-                name="lon"
-                type="number"
-                step="any"
-                min="-180"
-                max="180"
-                defaultValue={g.longitude ?? ''}
-              />
-            </label>
-            <label>
-              Check-in radius (m)
-              <input name="radius" type="number" min="10" max="2000" required defaultValue={g.radius_m} />
-            </label>
-            <label>
-              GPS accuracy (m)
-              <input name="accuracy" type="number" min="1" max="500" required defaultValue={g.accuracy} />
-            </label>
+            <LocationFields gym={g} locating={locating} setLocating={setLocating} />
             <label>
               Reminder days
               <input name="reminders" required defaultValue={g.reminders} />
             </label>
             {error}
-            <button className="btn" disabled={busy}>
+            <button className="btn" disabled={busy || locating}>
               Save changes
             </button>
           </form>

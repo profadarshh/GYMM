@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
-import {randomBytes} from 'node:crypto'
+import {randomBytes,randomUUID} from 'node:crypto'
 import pg from 'pg'
 
 test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>{
@@ -17,7 +17,7 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  const child=spawn(process.execPath,['--import','./tests/siteverify.fixture.mjs','backend/server.mjs'],{stdio:'inherit',env:{...process.env,HOST:'127.0.0.1',PORT:'4180',ADMIN_EMAIL:admin,APP_URL:origin,DATABASE_URL:url.href,NODE_ENV:'test',TURNSTILE_SECRET_KEY:'fixture',EMAIL_TRANSPORT:'mailpit',BREVO_API_KEY:'',PUSH_ENABLED:'false',MAILPIT_HOST:'127.0.0.1'}})
  t.after(async()=>{child.kill();await db.end();await root.query('drop database '+name+' with (force)');await root.end()})
  await db.connect()
- for(let i=0;i<100;i++){try{if((await fetch(origin+'/api/health')).ok)break}catch{}await new Promise(r=>setTimeout(r,100))}
+ for(let i=0;i<400;i++){assert.equal(child.exitCode,null,"API stopped during startup");try{if((await fetch(origin+'/api/health')).ok)break}catch{}await new Promise(r=>setTimeout(r,100))}
  const readiness=await fetch(origin+'/healthz')
  assert.equal(readiness.status,200)
  assert.deepEqual(await readiness.json(),{status:'ok'})
@@ -71,7 +71,36 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  await api('scan',scan)
  await api('scan',scan,409)
  const member=cookie
+ const pref={account:id,dark:true,accent:'violet',alerts:false,still:true}
+ await api('preferences',pref)
+ assert.equal((await api('state?compact=1')).preferences.accent,'violet')
+ await api('insights',undefined,403)
+ await api('invoice',{},403)
+ await api('payment',{},403)
+ assert.equal((await api('visits?from='+start+'&to='+start)).visits.length,1)
  cookie=owner
+ await api('preferences',pref,409)
+ assert.equal((await state()).preferences,null)
+ const charge={member:id,amount:120000,due:start,description:'Monthly',request:randomUUID()}
+ const invoice=await api('invoice',charge)
+ await api('invoice',charge,409)
+ const pay={id:invoice.id,amount:40000,method:'Cash',reference:'',request:randomUUID()}
+ await api('payment',pay)
+ await api('payment',pay,409)
+ await api('voidInvoice',{id:invoice.id},409)
+ await api('payment',{...pay,amount:80001,request:randomUUID()},409)
+ const summary=await api('insights')
+ assert.equal(+summary.collected,40000)
+ assert.equal(+summary.outstanding,80000)
+ assert.equal(summary.occupancy,1)
+ cookie=member
+ assert.equal((await api('billing?due=1')).invoices[0].paid,40000)
+ await api('checkout',{id:summary.inside[0].id})
+ await api('checkout',{id:summary.inside[0].id},409)
+ cookie=owner
+ assert.equal((await api('insights')).occupancy,0)
+ await api('payment',{...pay,amount:80000,request:randomUUID()})
+ assert.equal((await api('billing?due=1')).invoices.length,0)
  await api('correct',{id:(await state()).visits[0].id,time:'00:00',reason:'Test'})
  await api('manual',{id,reason:'Duplicate'},409)
  await db.query("update attendance set gym_date=current_date-1,checked_in_at=now()-interval '1 day' where member_id=$1",[id])

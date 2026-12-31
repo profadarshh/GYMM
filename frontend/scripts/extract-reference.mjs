@@ -1,4 +1,5 @@
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 
 // Extract only static V3 assets. Never execute the reference or ship its demo runtime.
 const source = await readFile(new URL('../Algions-Gym.html', import.meta.url), 'utf8')
@@ -17,7 +18,17 @@ const paths = Object.entries(icons).map(([name, svg]) => {
   return '  ' + name + ': <>' + svg + '</>,'
 })
 await mkdir(new URL('../public/', import.meta.url), { recursive: true })
-await writeFile(new URL('../app/reference.css', import.meta.url), css)
+const assets = new URL('../public/v3/', import.meta.url)
+await mkdir(assets, { recursive: true })
+const writes = []
+const styles = css.replace(/data:(image\/webp|font\/ttf);base64,([A-Za-z0-9+/=]+)/g, (_, type, data) => {
+  const bytes = Buffer.from(data, 'base64')
+  const file = createHash('sha256').update(bytes).digest('hex').slice(0, 20) + '.' + type.split('/')[1]
+  writes.push(writeFile(new URL(file, assets), bytes))
+  return '/v3/' + file
+})
+await Promise.all(writes)
+await writeFile(new URL('../app/reference.css', import.meta.url), styles)
 await writeFile(
   new URL('../app/reference-icons.tsx', import.meta.url),
   [

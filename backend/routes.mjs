@@ -4,6 +4,7 @@ import { status, notifications, state, publicConfig } from './controllers/dashbo
 import { poster } from './controllers/qr.mjs'
 import { signIn } from './controllers/auth.mjs'
 import { action } from './controllers/actions.mjs'
+import { details } from './controllers/dashboard.mjs'
 import { avatar } from './controllers/avatar.mjs'
 import { report } from './controllers/export.mjs'
 
@@ -18,6 +19,7 @@ api.get('/public-config', publicConfig)
 api.get('/avatar/:id', avatar)
 api.get('/notifications', notifications)
 api.get('/state', state)
+api.get(['/visits','/billing','/insights'],details)
 api.get('/qr/:format', poster)
 
 api.get('/export/:format', report)

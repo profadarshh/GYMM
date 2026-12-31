@@ -28,6 +28,9 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   const [intro, setIntro] = useState(true)
   const [ad, setAd] = useState(false)
   const [preferences, setPreferences] = useState(defaults)
+  const saves = useRef(Promise.resolve())
+  const [syncError, setSyncError] = useState('')
+  const pending = useRef(0)
   const [publicName, setPublicName] = useState('')
   const name = state?.gym.name?.trim() || publicName || 'Gym Portal'
   const revision = useRef(0)
@@ -39,7 +42,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     const request = ++revision.current
     try {
-      const next = await api<PortalState>('state')
+      const next = await api<PortalState>('state?compact=1')
       if (revision.current === request) {
         setState(next)
         setPublicName(next.gym.name?.trim() || '')
@@ -60,12 +63,15 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       .catch(() => {})
     setPreferences(defaults)
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) setIntro(false)
+    try {
+      if (sessionStorage.getItem('intro-seen')) setIntro(false)
+    } catch {}
     const setup = /^#(activation|reset)=/.test(location.hash)
     if (setup) {
       setIntro(false)
       setReady(true)
     } else
-      void api<PortalState>('state', undefined, 8000)
+      void api<PortalState>('state?compact=1', undefined, 8000)
         .then((data) => {
           if (current) setState(data)
         })
@@ -85,11 +91,17 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     let prefs = defaults
     try {
       const accountId = state?.a.id
-      if (accountId) prefs = { ...defaults, ...JSON.parse(localStorage.getItem(preferenceKey(accountId)) || '{}') }
+      if (accountId)
+        prefs = { ...defaults, ...JSON.parse(localStorage.getItem(preferenceKey(accountId)) || '{}') }
     } catch {}
+    if (state?.preferences && !pending.current) prefs = state.preferences
     setPreferences(prefs)
+    setSyncError('')
     if (prefs.still) setIntro(false)
   }, [state?.a.id])
+  useEffect(() => {
+    if (state?.preferences && !pending.current && !syncError) setPreferences(state.preferences)
+  }, [state?.preferences])
   useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = preferences.dark ? 'dark' : 'light'
@@ -108,12 +120,31 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   function update(changes: Partial<Preferences>) {
     const next = { ...preferences, ...changes }
     setPreferences(next)
+    const account = state?.a.id
+    if (account) {
+      pending.current++
+      saves.current = saves.current.then(async () => {
+        try {
+          await api('preferences', { ...next, account })
+          setSyncError('')
+        } catch {
+          setSyncError(account)
+        } finally {
+          pending.current--
+        }
+      })
+    }
     try {
       const accountId = state?.a.id
       if (accountId) localStorage.setItem(preferenceKey(accountId), JSON.stringify(next))
     } catch {}
   }
-  const finish = useCallback(() => setIntro(false), [])
+  const finish = useCallback(() => {
+    try {
+      sessionStorage.setItem('intro-seen', '1')
+    } catch {}
+    setIntro(false)
+  }, [])
   return (
     <Portal.Provider
       value={{ state, name, refresh, preferences, update, replay: () => setIntro(true), signOut }}
@@ -121,6 +152,14 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       <title>{(state ? 'Dashboard' : 'Sign in') + ' · ' + name}</title>
       {intro && <StartupSplash name={name} done={finish} />}
       <div id="app" inert={intro || ad || !ready} aria-busy={!ready}>
+        {syncError === state?.a.id && (
+          <div role="alert" className="note">
+            Preferences could not sync.{' '}
+            <button className="link" onClick={() => update({})}>
+              Retry
+            </button>
+          </div>
+        )}
         {ready ? (
           children
         ) : (

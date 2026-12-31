@@ -15,7 +15,8 @@ export function Reports({ state }: Props) {
   const [to, setTo] = useState(today)
   const [mode, setMode] = useState('')
   const { busy, run, error } = useAction()
-  const { visits, pending, error: failure } = useVisits(state, from, to)
+  const { visits, pending, error: failure } = useVisits(state, from, to,type==='Attendance')
+  const byId = new Map(state.members.map(m=>[m.id,m]))
   const attendance = type === 'Attendance',
     renewals = type === 'Renewals'
   const cols = [
@@ -28,7 +29,7 @@ export function Reports({ state }: Props) {
     attendance
       ? visits.map((v) => ({
           id: v.id,
-          member: state.members.find((m) => m.id === v.member_id),
+          member: byId.get(v.member_id),
           date: v.gym_date,
           info: time(v.checked_in_at),
           status: method(v),

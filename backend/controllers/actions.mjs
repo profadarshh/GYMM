@@ -1,4 +1,5 @@
 import { tx } from '../database.mjs'
+import {personal,bill} from '../models/operations.mjs'
 import { check } from '../security.mjs'
 import { auth, updateAccount } from '../models/accounts.mjs'
 import { audit } from '../models/audit.mjs'
@@ -17,6 +18,7 @@ export async function action(req, res) {
       admin = a.role === 'admin'
     const log = (target, before, after) => audit(q, a.id, op, target, before, after, b.reason)
     const context = { q, a, admin, log, b, id, op, sid: req.sid }
+    if (['preferences','checkout'].includes(op)) return personal(context)
     if (['logout', 'password', 'profile', 'renewalRequest'].includes(op)) return updateAccount(context)
     if (['push', 'read', 'deleteNotification'].includes(op)) return updatePreferences(context)
     if (op === 'memberQr' || op === 'replaceMemberQr') {
@@ -26,6 +28,7 @@ export async function action(req, res) {
       return result
     }
     check(admin || op === 'scan', 'Owner only', 403)
+    if (['invoice','payment','voidInvoice'].includes(op)) return bill(context)
     if (op === 'revokeMemberQr') {
       await revokeMemberQr(q, id)
       await log(id)

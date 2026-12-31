@@ -55,7 +55,7 @@ export function Avatar({ person }: { person: Pick<Account, 'id' | 'name' | 'avat
     <span className="avatar avatarPhoto" aria-hidden="true">
       {initials}
       {person.avatar && !failed && (
-        <img src={'/api/avatar/' + encodeURIComponent(person.id)} alt="" onError={() => setFailed(true)} />
+        <img loading="lazy" src={'/api/avatar/' + encodeURIComponent(person.id)} alt="" onError={() => setFailed(true)} />
       )}
     </span>
   )

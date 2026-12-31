@@ -18,29 +18,32 @@ export async function dashboard(a, sid, params = {}) {
   const admin = a.role === 'admin',
     id = admin ? null : a.id
   delete a.password_hash
+  const compact = params.compact === '1'
+  if (compact) a.avatar = !!a.avatar
   if (!admin) delete a.notes
   const [gym] = await query('select *,current_date today from gym_settings')
-  const [qr] = admin ? await query('select payload,created_at from qr_codes where revoked_at is null') : []
+  const [qr] = admin ? await query(compact?'select created_at from qr_codes where revoked_at is null':'select payload,created_at from qr_codes where revoked_at is null') : []
   return {
     a,
     gym: admin ? gym : { name: gym.name, address: gym.address, contact: gym.contact, today: gym.today, brand_color: gym.brand_color, brand_on_color: gym.brand_on_color, brand_name: gym.brand_name },
     qr,
     members: (
       await query(
-        'select * from roster where $1::uuid is null or id=$1 order by created_at desc,code desc',
+        compact ? 'select id,code,email,name,phone,notes,status,created_at,push,plan,plan_id,starts_on,expires_on,validity,avatar is not null as avatar from roster where $1::uuid is null or id=$1 order by created_at desc,code desc' : 'select * from roster where $1::uuid is null or id=$1 order by created_at desc,code desc',
         id,
       )
     ).map((m) => {
       if (!admin) delete m.notes
       return m
     }),
-    visits: await query(
+    daily: compact && admin ? await query('select gym_date,count(*)::int total from attendance where gym_date between current_date-55 and current_date group by gym_date') : undefined,
+    visits: compact && admin ? await query('select * from attendance where gym_date<=current_date order by gym_date desc,checked_in_at desc limit 10') : await query(
       'select * from attendance where ($1::uuid is null or member_id=$1) and gym_date between coalesce($2::date,current_date-90) and coalesce($3::date,current_date) order by checked_in_at desc',
       id,
       from,
       to,
     ),
-    history: await query(
+    history: compact && admin ? [] : await query(
       'select * from memberships where $1::uuid is null or member_id=$1 order by created_at desc',
       id,
     ),
@@ -59,8 +62,8 @@ export async function dashboard(a, sid, params = {}) {
             offset(logsPage),
           ),
           campaigns: await query('select * from campaigns order by due desc'),
-          memberHistory: await query('select id,deleted_at,snapshot from deleted_member_history order by deleted_at desc,id desc limit $1 offset $2', pageSize, offset(deletedPage)),
-          advertisements: await query('select * from advertisements where popup_image is null order by created_at desc'),
+          memberHistory: compact ? undefined : await query('select id,deleted_at,snapshot from deleted_member_history order by deleted_at desc,id desc limit $1 offset $2', pageSize, offset(deletedPage)),
+          advertisements: compact ? undefined : await query('select * from advertisements where popup_image is null order by created_at desc'),
           jobs: await query(
             "select id,channel,status,payload->>'title' title,payload->>'id' target,next_attempt_at from delivery_jobs order by next_attempt_at desc,id desc limit $1 offset $2",
             pageSize,

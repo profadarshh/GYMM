@@ -42,7 +42,7 @@ function Week({ state }: { state: PortalState }) {
   const go = useGo()
   const today = state.gym.today
   const dates = Array.from({ length: 7 }, (_, i) => shift(today, i - 6 - offset * 7))
-  const counts = dates.map((date) => state.visits.filter((v) => v.gym_date === date).length)
+  const counts = dates.map((date) => state.daily ? state.daily.find(d=>d.gym_date===date)?.total || 0 : state.visits.filter((v) => v.gym_date === date).length)
   const sum = counts.reduce((a, b) => a + b, 0)
   const short = { day: 'numeric', month: 'short' } as const
   return (
@@ -184,8 +184,9 @@ export function Dashboard({ state }: { state: PortalState }) {
       </>
     )
   }
-  const prev = visits.filter((v) => v.gym_date === shift(today, -1)).length
-  const change = prev ? Math.round(((todayList.length - prev) * 100) / prev) : 0
+  const prev = state.daily ? state.daily.find(d=>d.gym_date===shift(today,-1))?.total || 0 : visits.filter((v) => v.gym_date === shift(today, -1)).length
+  const countToday=state.daily?.find(d=>d.gym_date===today)?.total ?? todayList.length
+  const change = prev ? Math.round(((countToday - prev) * 100) / prev) : 0
   const expiring = members
     .filter((m) => active(m) && m.validity === 'Expiring soon')
     .sort((a, b) => String(a.expires_on).localeCompare(String(b.expires_on)))
@@ -220,9 +221,9 @@ export function Dashboard({ state }: { state: PortalState }) {
             <button
               className="counter"
               onClick={() => go('attendance?day=' + today)}
-              aria-label={'View ' + todayList.length + ' check-ins today'}
+              aria-label={'View ' + countToday + ' check-ins today'}
             >
-              {todayList.length}
+              {countToday}
             </button>
             {!!prev && (
               <div className="ironTrend">

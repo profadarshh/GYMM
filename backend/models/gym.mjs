@@ -19,7 +19,7 @@ export async function configure({ q, b, op, id, log, g }) {
           (b.lat !== '' && b.lon !== '' && Math.abs(+b.lat) <= 90 && Math.abs(+b.lon) <= 180)) &&
         +b.accuracy >= 1 &&
         +b.accuracy <= 500 &&
-        Number.isFinite(+b.radius) && +b.radius >= 10 && +b.radius <= 2000 &&
+        Number.isInteger(+b.radius) && +b.radius >= 10 && +b.radius <= 1000 &&
         /^\d{1,3}(,\d{1,3})*$/.test(b.reminders),
     )
     check(preset && (!b.brand_on_color || b.brand_on_color.toUpperCase() === preset[1]), 'Invalid brand theme')
@@ -28,8 +28,8 @@ export async function configure({ q, b, op, id, log, g }) {
       b.name.trim(),
       b.address,
       b.contact,
-      b.lat || null,
-      b.lon || null,
+      b.lat === '' ? null : b.lat,
+      b.lon === '' ? null : b.lon,
       b.radius,
       b.accuracy,
       b.reminders,

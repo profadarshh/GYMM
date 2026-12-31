@@ -195,6 +195,7 @@ function Members(props: Props) {
     if (id || params.has('add')) go('members')
   }
   const member = members.find((m) => m.id === id)
+  const [visible,setVisible]=useState(50)
   const list = members.filter(
     (m) =>
       (!plan || m.plan_id === plan) &&
@@ -280,7 +281,7 @@ function Members(props: Props) {
             ))}
           </div>
         )}
-        {list.map((m) => (
+        {list.slice(0,visible).map((m) => (
           <button key={m.id} className="row memberLine" onClick={() => go('members/' + m.id)}>
             <Avatar person={m} />
             <span className="grow">
@@ -298,6 +299,7 @@ function Members(props: Props) {
             <Icon name="ChevronRight" size={17} />
           </button>
         ))}
+        {visible<list.length && <button className="btn outline wide" onClick={()=>setVisible(visible+50)}>Show more members</button>}
         {!list.length && (
           <Empty title="No members found" sub="Try another name or clear filters." icon="Search" />
         )}
