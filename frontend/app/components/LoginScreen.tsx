@@ -38,12 +38,13 @@ export function LoginScreen({
     setError('')
     setNotice('')
     setVisible(false)
+    setVerification('')
     setMode(next)
     if (next === 'login') setToken('')
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || (forgot && !verification)) return
+    if (busy || ((forgot || login) && !verification)) return
     const form = new FormData(event.currentTarget)
     setBusy(true)
     setError('')
@@ -66,6 +67,7 @@ export function LoginScreen({
           role: role === 'owner' ? 'admin' : 'member',
           email: email.trim(),
           password: form.get('password'),
+          turnstileToken: verification,
           remember: form.has('remember'),
         })
         if (result.activation) {
@@ -76,7 +78,7 @@ export function LoginScreen({
         await onAuthenticated()
       }
     } catch (cause) {
-      if (forgot) {
+      if (forgot || login) {
         setVerification('')
         setAttempt((n) => n + 1)
       }
@@ -184,7 +186,7 @@ export function LoginScreen({
                 </button>
               </div>
             )}
-            {forgot && <Turnstile key={attempt} onToken={setVerification} />}
+            {(login || forgot) && <Turnstile action={login ? 'login' : 'forgot'} key={attempt} onToken={setVerification} />}
             <div className="error" role="alert">
               {error}
             </div>
@@ -193,7 +195,7 @@ export function LoginScreen({
                 {notice}
               </p>
             )}
-            <button className="btn wide" disabled={busy || (forgot && !verification)}>
+            <button className="btn wide" disabled={busy || ((forgot || login) && !verification)}>
               {busy
                 ? 'Working…'
                 : login

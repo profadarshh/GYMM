@@ -23,7 +23,17 @@ main.signin { margin:0; padding:0; max-width:none; }
 .verification { display:grid; gap:8px; grid-template-columns:minmax(0,1fr); }
 .turnstileBox { width:100%; min-width:0; display:grid; justify-items:center; }
 .turnstileBox > div { width:100%; display:flex; justify-content:center; }
-.turnstileBox:empty { display:block; }
+.turnstileBox:empty { display:block; min-height:65px; }
+.verification .hint,.authForm .error,.authForm .link,.authForm .btn,.pagehead .btn,.pair .btn {
+  white-space:normal; overflow-wrap:anywhere; min-width:0;
+}
+.authForm .between,.pagehead,.pair,.ph,.calendarLegend,.locationTools,.memberActions {
+  flex-wrap:wrap; row-gap:8px; min-width:0;
+}
+.authForm .entry input,.pagehead > *,.pair > *,.ph > * { min-width:0; max-width:100%; }
+.signin .authForm,.signin .entry,.signin .roles { min-width:0; max-width:100%; }
+.signin .authForm .entry input { font-size:max(1rem,16px); }
+@media(max-width:355px){ .turnstileBox:empty { min-height:140px; } }
 @media(max-width:760px){ .passwordField {gap:6px} }
 @media(max-width:355px){ .passwordField {gap:5px} }
 .memberActions { flex-wrap:wrap; }

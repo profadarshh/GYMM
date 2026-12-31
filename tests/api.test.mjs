@@ -14,7 +14,7 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  url.pathname='/'+name
  const db=new pg.Client({connectionString:url.href})
  const origin='http://127.0.0.1:4180',admin='owner@example.test',email='member@example.test',password='Indigo!2026-test'
- const child=spawn(process.execPath,['backend/server.mjs'],{stdio:'inherit',env:{...process.env,HOST:'127.0.0.1',PORT:'4180',ADMIN_EMAIL:admin,APP_URL:origin,DATABASE_URL:url.href,NODE_ENV:'test',EMAIL_TRANSPORT:'mailpit',BREVO_API_KEY:'',PUSH_ENABLED:'false',MAILPIT_HOST:'127.0.0.1'}})
+ const child=spawn(process.execPath,['--import','./tests/siteverify.fixture.mjs','backend/server.mjs'],{stdio:'inherit',env:{...process.env,HOST:'127.0.0.1',PORT:'4180',ADMIN_EMAIL:admin,APP_URL:origin,DATABASE_URL:url.href,NODE_ENV:'test',TURNSTILE_SECRET_KEY:'fixture',EMAIL_TRANSPORT:'mailpit',BREVO_API_KEY:'',PUSH_ENABLED:'false',MAILPIT_HOST:'127.0.0.1'}})
  t.after(async()=>{child.kill();await db.end();await root.query('drop database '+name+' with (force)');await root.end()})
  await db.connect()
  for(let i=0;i<100;i++){try{if((await fetch(origin+'/api/health')).ok)break}catch{}await new Promise(r=>setTimeout(r,100))}
@@ -31,7 +31,7 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  return result
  }
  const message=async address=>(await db.query("select payload from delivery_jobs where payload->>'to'=$1 and payload ? 'link'",[address])).rows[0].payload
- const state=()=>api('state'),signIn=(role='admin',pw=password,status=200)=>api('auth/login',{role,email:role==='admin'?admin:email,password:pw},status)
+ const state=()=>api('state'),signIn=(role='admin',pw=password,status=200)=>api('auth/login',{turnstileToken:'login',role,email:role==='admin'?admin:email,password:pw},status)
  const setup={token:(await message(admin)).link.split('=').pop(),password}
  await api('auth/setup',setup)
  await api('auth/setup',setup,410)

@@ -16,7 +16,7 @@ await root.connect()
 await root.query('create database '+name)
 dbURL.pathname='/'+name
 const db=new pg.Client({connectionString:dbURL.href})
-const child=spawn(process.execPath,['backend/server.mjs'],{stdio:'inherit',env:{...env,LAN_TEST_CHECKIN:'true',DATABASE_URL:dbURL.href,ADMIN_EMAIL:'test@example.com',BREVO_API_KEY:'',EMAIL_TRANSPORT:'mailpit',MAILPIT_HOST:'127.0.0.1',PUSH_ENABLED:'false'}})
+const child=spawn(process.execPath,['--import','./tests/siteverify.fixture.mjs','backend/server.mjs'],{stdio:'inherit',env:{...env,LAN_TEST_CHECKIN:'true',DATABASE_URL:dbURL.href,ADMIN_EMAIL:'test@example.com',BREVO_API_KEY:'',TURNSTILE_SECRET_KEY:'fixture',EMAIL_TRANSPORT:'mailpit',MAILPIT_HOST:'127.0.0.1',PUSH_ENABLED:'false'}})
 try{
  await db.connect()
  for(let i=0;i<100;i++){
@@ -38,7 +38,7 @@ try{
  resolve(JSON.parse(buf))})})
  req.on('error',reject);req.end(data?JSON.stringify(data):undefined)
  })
- await call('auth/login',{role:'member',email,password})
+ await call('auth/login',{turnstileToken:'login',role:'member',email,password})
  assert.equal((await call('state')).localScan,true)
  await call('scan',{payload:'invalid'},400)
  await call('scan',{payload:'test',localScan:true},400,false)

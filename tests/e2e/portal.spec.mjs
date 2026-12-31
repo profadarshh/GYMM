@@ -32,12 +32,30 @@ const data = {
   ads: [],
   qr: { created_at: gym.today },
 }
-async function fixture(page) {
+async function fixture(page, failures = 0) {
+  await page.route('https://challenges.cloudflare.com/**', (route) => {
+    if (failures-- > 0) return route.abort()
+    return route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+      window.turnstile={
+        render(box,params){
+          box.dataset.size=params.size
+          window.challenge=params
+          params.callback(params.action === 'login' ? 'login-token' : 'fresh')
+          return 'test'
+        },
+        remove(){delete window.challenge}
+      }`,
+    })
+  })
+
   let account
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/auth/login') {
-      const { role } = route.request().postDataJSON()
+      const { role, turnstileToken } = route.request().postDataJSON()
+      expect(turnstileToken).toBe('login-token')
       account = role === 'admin' ? { ...member, id: 'admin1', role: 'admin', name: 'Gym Owner' } : member
     }
     if (path === '/api/logout') account = undefined
@@ -105,26 +123,10 @@ for (const role of ['Owner', 'Member']) {
 
 test('recovery retries script failures, fits a phone and discards spent tokens', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
-  await fixture(page)
-  let requests = 0
-  await page.route('https://challenges.cloudflare.com/**', (route) => {
-    if (!requests++) return route.abort()
-    return route.fulfill({
-      contentType: 'application/javascript',
-      body: `
-      window.turnstile={
-        render(box,params){
-          box.dataset.size=params.size
-          window.challenge=params
-          params.callback('fresh')
-          return 'test'
-        },
-        remove(){delete window.challenge}
-      }`,
-    })
-  })
-  await page.getByRole('button', { name: 'Forgot password?' }).click()
+  await fixture(page, 2)
   await page.getByText('Retry security check').click()
+  await expect(page.getByText('Security check complete.')).toBeVisible()
+  await page.getByRole('button', { name: 'Forgot password?' }).click()
   await expect(page.locator('.turnstileBox')).toHaveAttribute('data-size', 'compact')
   await fits(page)
   await page.locator('input[name=email]').fill(member.email)
@@ -141,6 +143,28 @@ test('recovery retries script failures, fits a phone and discards spent tokens',
   await expect(page.locator('.authForm')).toContainText('recovery instructions')
   await page.getByRole('button', { name: 'Forgot password?' }).click()
   await expect(page.locator('.turnstileBox')).toHaveAttribute('data-size', 'flexible')
+})
+
+test('mobile login reconnects, invalidates expired tokens and retries after a rejected login', async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 })
+  await fixture(page, 1)
+  const submit = page.getByRole('button', { name: 'Sign in as owner' })
+  await expect(submit).toBeDisabled()
+  await expect(submit).toBeEnabled({ timeout: 10000 })
+  await expect(page.locator('.turnstileBox')).toHaveAttribute('data-size', 'compact')
+  await page.evaluate(() => window.challenge['expired-callback']())
+  await expect(submit).toBeDisabled()
+  await page.getByText('Retry security check').click()
+  await page.route('**/api/auth/login', route => route.fulfill({ status: 401, json: { error: 'Invalid sign-in' } }))
+  await page.locator('[name=email]').fill(member.email)
+  await page.locator('[name=password]').fill('fixture')
+  await submit.click()
+  await expect(page.locator('.authForm [role=alert]')).toContainText('Invalid sign-in')
+  await expect(submit).toBeEnabled()
+  for (const width of [280, 320, 360, 390, 412, 760, 800, 1024]) {
+    await page.setViewportSize({ width, height: 640 })
+    await fits(page)
+  }
 })
 
 test('a pending login completes activation before requesting a session', async ({ page }) => {
