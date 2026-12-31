@@ -75,6 +75,8 @@ test('edit a profile photo, crop and preview an ad, then zoom the published imag
     if (info.project.name === 'chromium-mobile') await page.screenshot({ path: 'artifacts-' + name + '.png' })
   }
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.context().grantPermissions(['geolocation'])
+  await page.context().setGeolocation({ latitude: 19.8021, longitude: 72.7477, accuracy: 12 })
   for (const path of [
     '/manifest.webmanifest',
     '/.well-known/assetlinks.json',
@@ -94,11 +96,20 @@ test('edit a profile photo, crop and preview an ad, then zoom the published imag
   await upload()
   await page.getByRole('slider', { name: 'Zoom' }).fill('2')
   await button('Rotate 90°').click()
+  await button('Preview photo').click()
+  await expect(page.getByRole('dialog', { name: 'Photo preview' })).toBeVisible()
+  await page.getByRole('dialog', { name: 'Photo preview' }).getByRole('button', { name: 'Continue editing' }).click()
   await capture('profile-edit')
   await button('Save profile').click()
   await expect.poll(() => savedPhoto).toMatch(/^data:image\/jpeg;base64,/)
   expect((await sharp(Buffer.from(savedPhoto.split(',')[1], 'base64')).metadata()).width).toBe(256)
   await page.goto('/owner/settings')
+  await page.getByText('Check-in radius', { exact: false }).click()
+  await button('Use current location').click()
+  await expect(page.locator('input[name=lat]')).toHaveValue('19.802100')
+  await expect(page.locator('input[name=lon]')).toHaveValue('72.747700')
+  await expect(page.locator('.locationTools')).toContainText('Location found')
+  await page.getByRole('dialog', { name: 'Gym settings' }).getByRole('button', { name: 'Close' }).click()
   await page.getByText('Manage popup', { exact: true }).click()
   await expect(page.getByText('No image', { exact: true })).toBeVisible()
   await upload()

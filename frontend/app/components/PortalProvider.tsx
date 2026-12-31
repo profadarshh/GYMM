@@ -19,6 +19,7 @@ type Session = {
 const Portal = createContext<Session | null>(null)
 export const usePortal = () => useContext(Portal)!
 const defaults = { dark: false, accent: 'iron', still: false, alerts: true }
+const preferenceKey = (accountId: string) => 'algions-preferences:' + accountId
 
 export function PortalProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
@@ -57,14 +58,8 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         if (current && !revision.current && name?.trim()) setPublicName(name.trim())
       })
       .catch(() => {})
-    let prefs = defaults
-    try {
-      prefs = { ...defaults, ...JSON.parse(localStorage.getItem('algions-preferences') || '{}') }
-      const previous = localStorage.getItem('algions-theme')
-      if (previous) prefs.dark = previous === 'dark'
-    } catch {}
-    setPreferences(prefs)
-    if (prefs.still || matchMedia('(prefers-reduced-motion: reduce)').matches) setIntro(false)
+    setPreferences(defaults)
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) setIntro(false)
     const setup = /^#(activation|reset)=/.test(location.hash)
     if (setup) {
       setIntro(false)
@@ -87,6 +82,15 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     }
   }, [signOut])
   useEffect(() => {
+    let prefs = defaults
+    try {
+      const accountId = state?.a.id
+      if (accountId) prefs = { ...defaults, ...JSON.parse(localStorage.getItem(preferenceKey(accountId)) || '{}') }
+    } catch {}
+    setPreferences(prefs)
+    if (prefs.still) setIntro(false)
+  }, [state?.a.id])
+  useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = preferences.dark ? 'dark' : 'light'
     root.dataset.accent = preferences.accent
@@ -105,8 +109,8 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     const next = { ...preferences, ...changes }
     setPreferences(next)
     try {
-      localStorage.setItem('algions-preferences', JSON.stringify(next))
-      localStorage.setItem('algions-theme', next.dark ? 'dark' : 'light')
+      const accountId = state?.a.id
+      if (accountId) localStorage.setItem(preferenceKey(accountId), JSON.stringify(next))
     } catch {}
   }
   const finish = useCallback(() => setIntro(false), [])

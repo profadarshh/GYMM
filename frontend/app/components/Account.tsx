@@ -15,6 +15,7 @@ export function Profile({ state: { a }, refresh }: Props) {
   const { name, signOut } = usePortal()
   const canvas = useRef<HTMLCanvasElement>(null)
   const [photo, setPhoto] = useState<'empty' | 'pending' | 'ready'>('empty')
+  const [photoPreview, setPhotoPreview] = useState('')
   const [mode, setMode] = useState('')
   const { run, error, busy } = useAction()
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -46,6 +47,7 @@ export function Profile({ state: { a }, refresh }: Props) {
             className="btn"
             onClick={() => {
               setPhoto('empty')
+              setPhotoPreview('')
               setMode('edit')
             }}
           >
@@ -82,6 +84,16 @@ export function Profile({ state: { a }, refresh }: Props) {
                   <input name="phone" type="tel" required defaultValue={a.phone} />
                 </label>
                 <ImageEditor avatar canvas={canvas} onStatus={setPhoto} disabled={busy} />
+                {photo === 'ready' && (
+                  <button
+                    type="button"
+                    className="btn outline"
+                    onClick={() => setPhotoPreview(canvas.current?.toDataURL('image/jpeg', 0.9) || '')}
+                  >
+                    <Icon name="Eye" size={18} />
+                    Preview photo
+                  </button>
+                )}
               </>
             ) : (
               <>
@@ -112,6 +124,16 @@ export function Profile({ state: { a }, refresh }: Props) {
           </form>
         </Sheet>
       )}
+      {photoPreview && (
+        <Sheet title="Photo preview" close={() => setPhotoPreview('')}>
+          <div className="photoPreviewFrame">
+            <img className="photoPreview" src={photoPreview} alt="Profile photo preview" />
+          </div>
+          <button className="btn wide" type="button" onClick={() => setPhotoPreview('')}>
+            Continue editing
+          </button>
+        </Sheet>
+      )}
     </>
   )
 }
@@ -124,8 +146,39 @@ export function Settings({ state, refresh }: Props) {
   const params = useSearchParams()
   const [edit, setEdit] = useState(owner && params.has('gym'))
   const [popup, setPopup] = useState(false)
+  const settingsForm = useRef<HTMLFormElement>(null)
+  const [locating, setLocating] = useState(false)
+  const [locationMessage, setLocationMessage] = useState('')
   const { busy, run, error } = useAction()
   const toggle = (on: boolean) => <span className={'toggle ' + (on ? 'checked' : '')} />
+  function useCurrentLocation() {
+    if (!navigator.geolocation) {
+      setLocationMessage('Location is unavailable in this browser.')
+      return
+    }
+    setLocating(true)
+    setLocationMessage('Finding the device location…')
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const form = settingsForm.current
+        if (form) {
+          ;(form.elements.namedItem('lat') as HTMLInputElement).value = position.coords.latitude.toFixed(6)
+          ;(form.elements.namedItem('lon') as HTMLInputElement).value = position.coords.longitude.toFixed(6)
+        }
+        setLocating(false)
+        setLocationMessage('Location found. Save changes to use these coordinates.')
+      },
+      (reason) => {
+        setLocating(false)
+        setLocationMessage(
+          reason.code === reason.PERMISSION_DENIED
+            ? 'Allow location access in the browser settings, then try again.'
+            : 'Could not get the current location. Check GPS and network access.',
+        )
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    )
+  }
   async function push() {
     let token = ''
     if (!state.deviceEnabled) {
@@ -233,6 +286,7 @@ export function Settings({ state, refresh }: Props) {
       {edit && (
         <Sheet title="Gym settings" close={() => setEdit(false)}>
           <form
+            ref={settingsForm}
             onSubmit={(e) => {
               e.preventDefault()
               const data = Object.fromEntries(new FormData(e.currentTarget))
@@ -255,6 +309,16 @@ export function Settings({ state, refresh }: Props) {
               Contact
               <input name="contact" defaultValue={g.contact || ''} />
             </label>
+            <div className="locationTools" role="group" aria-label="Automatic location">
+              <span>
+                <strong>Gym location</strong>
+                <small>{locationMessage || 'Use the device GPS to fill latitude and longitude.'}</small>
+              </span>
+              <button type="button" className="btn outline" disabled={busy || locating} onClick={useCurrentLocation}>
+                <Icon name="MapPin" size={18} />
+                {locating ? 'Finding…' : 'Use current location'}
+              </button>
+            </div>
             <label>
               Latitude
               <input name="lat" type="number" step="any" min="-90" max="90" defaultValue={g.latitude ?? ''} />
