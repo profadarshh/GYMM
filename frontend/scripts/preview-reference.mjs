@@ -2,7 +2,7 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 
-const html = await readFile(new URL('../Algions-Gym-V3 (2).html', import.meta.url))
+const html = await readFile(new URL('../Algions-Gym.html', import.meta.url))
 createServer((request, response) => {
   if (request.url !== '/' && request.url !== '/reference') {
     response.writeHead(404).end()

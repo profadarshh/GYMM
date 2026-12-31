@@ -33,13 +33,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm audit --omit=dev
-      - run: node scripts/extract-reference.mjs
+      - run: npm --prefix frontend ci --include=dev
+      - run: npm --prefix frontend audit --omit=dev
       - name: Unit and integration tests
         run: npm test
         env:
           GYM_TEST_DB: local
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/gym
-      - run: npm run build
+      - name: Build frontend
+        run: npm run build
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium firefox webkit
       - name: Browser smoke and accessibility tests

@@ -6,9 +6,9 @@ Use [the Render Blueprint checklist](DEPLOYMENT.md#render-blueprint-checklist) b
 
 ## Source layout
 
-- `app` is the Next.js App Router frontend. `app/components` contains the authenticated owner/member shells and screen components, while `app/lib/api.ts` is the typed same-origin API client.
+- `frontend` is the complete Next.js App Router application. Its `app` directory contains the authenticated owner/member shells and screen components, while `frontend/app/lib/api.ts` is the typed same-origin API client.
 - `backend/routes.mjs` maps HTTP endpoints to controllers. The controllers handle requests and transactions. Models own database queries and application rules. Middleware validates access. Services process delivery jobs.
-- `migrations` contains the shared PostgreSQL schema. Run all npm and Docker commands from the repository root. `npm run build` creates the Next.js production build.
+- `frontend` contains the complete Next.js frontend and its own package manifest. `backend` contains the MVC/API service. `migrations` contains the shared PostgreSQL schema. Run backend and test commands from the repository root. Run frontend commands from `frontend`, or use the root `npm run build` wrapper.
 - Local Docker serves both halves on one origin. See [deployment instructions](DEPLOYMENT.md) for the Vercel, Render and Supabase split.
 
 Single-gym attendance and membership management for Muscle Factory. The local stack uses Node 24.12+, PostgreSQL 17 and configurable transactional email. Gym dates use Asia/Kolkata and prices use INR.

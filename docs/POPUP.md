@@ -12,7 +12,7 @@ GET /api/popup returns active metadata. Supply image=<publication> for WebP byte
 
 Use a disposable PostgreSQL instance with database URL postgresql://popupqa@127.0.0.1:55473/postgres and an empty gym. The suite modifies and deletes the popup, seeds a test member and creates short-lived sessions. Keep staging credentials out of this environment.
 
-Set DATABASE_URL as above and APP_URL=http://127.0.0.1:3108, ADMIN_EMAIL=owner@example.test, BACKEND_API_URL=http://127.0.0.1:4188. Run node scripts/extract-reference.mjs. Start node backend/server.mjs with PORT=4188 and development defaults. In another terminal run npx next dev -H 127.0.0.1 -p 3108. With the same DATABASE_URL, PLAYWRIGHT_BASE_URL=http://127.0.0.1:3108 and GYM_POPUP_QA=1 run:
+Set DATABASE_URL as above and APP_URL=http://127.0.0.1:3108, ADMIN_EMAIL=owner@example.test, BACKEND_API_URL=http://127.0.0.1:4188. Run `node frontend/scripts/extract-reference.mjs`. Start `node backend/server.mjs` with PORT=4188 and development defaults. In another terminal run `npm --prefix frontend run dev -- -H 127.0.0.1 -p 3108`. With the same DATABASE_URL, PLAYWRIGHT_BASE_URL=http://127.0.0.1:3108 and GYM_POPUP_QA=1 run:
 
     npm run test:e2e -- --project=chromium-desktop --project=firefox-desktop --project=webkit-desktop
 

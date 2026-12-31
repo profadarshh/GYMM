@@ -18,7 +18,7 @@ export default defineConfig({
     actionTimeout: 10_000,
   },
   webServer: process.env.PLAYWRIGHT_BASE_URL ? undefined : {
-    command: 'npx next start -p 3000',
+    command: 'npm --prefix frontend run start -- -p 3000',
     url: 'http://127.0.0.1:3000',
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
