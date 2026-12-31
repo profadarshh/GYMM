@@ -35,7 +35,7 @@ configuration in `vercel.json`, and keep the Render service connected to
 `render.yaml`. Set `BACKEND_API_URL` only in Vercel and `APP_URL` to the Vercel
 origin only in Render.
 
-Use the repository root for both builds. Never publish .env files, secrets, local data, certificates or test account passwords. Provider access tokens belong only in the local ignored .env.deploy file. Revoke temporary tokens after provisioning.
+Use the Vercel frontend configuration for the frontend build and the repository root only for Render’s backend service. Never publish .env files, secrets, local data, certificates or test account passwords. Provider access tokens belong only in the local ignored .env.deploy file. Revoke temporary tokens after provisioning.
 
 1. Create a dedicated empty Supabase project. Copy the PostgreSQL **session** pooler connection string on port 5432. URL-encode the password. Keep gym_private outside exposed API schemas. Production connections validate TLS, set the timezone on connect and use gym_private. Set DATABASE_CA_FILE to a mounted CA file if the host requires one. Do not disable certificate verification.
 2. Reserve the Vercel project and its stable production URL. Select the intended team and grant repository integration access only to GYMM. Set the Render service `APP_URL` to `https://gym.algions.com`.
