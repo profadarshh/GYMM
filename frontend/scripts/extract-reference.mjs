@@ -1,5 +1,5 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
-const source = await readFile(new URL('../Algions-Gym-V3 (2).html', import.meta.url), 'utf8')
+const source = await readFile(new URL('../Algions-Gym.html', import.meta.url), 'utf8')
 const css = [...source.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(m => m[1]).join('\n')
 const scripts = [...source.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/gi)]
 let runtime = scripts.filter(m => !m[1].includes('text/plain')).map(m => m[2]).join('\n')

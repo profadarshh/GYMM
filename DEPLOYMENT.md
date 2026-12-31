@@ -22,16 +22,16 @@
 
 ## Vercel, Render and Supabase
 
-The deployment is split by runtime. Vercel is the frontend deployment. It builds
-the Next.js application from `app`, `public`, `ui` and the frontend build inputs
-used by `scripts/extract-reference.mjs`. `.vercelignore` excludes the backend
+The deployment is split by runtime. Vercel is the frontend deployment. Set its
+Root Directory to `frontend`. It builds the Next.js application from the
+frontend `app`, `public`, `ui` and `scripts` directories. `.vercelignore` excludes the backend
 MVC/API code, migrations, tests, Docker files, certificates and Render’s
 blueprint from the Vercel upload.
 
 Render is the backend deployment. Its `render.yaml` runs `backend/server.mjs`
 from the repository root and does not serve the Next.js frontend. Keep the
 Vercel project connected to the repository with the Vercel frontend build
-configuration in `vercel.json`, and keep the Render service connected to
+configuration in `frontend/vercel.json`, and keep the Render service connected to
 `render.yaml`. Set `BACKEND_API_URL` only in Vercel and `APP_URL` to the Vercel
 origin only in Render.
 

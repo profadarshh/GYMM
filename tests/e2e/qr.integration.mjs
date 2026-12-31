@@ -25,7 +25,7 @@ test('personal QR records one verified visit with the stored portrait',async({br
     await sql("insert into memberships(id,member_id,plan_name,price_paise,starts_on,expires_on) values(gen_random_uuid(),$1,'QA',0,current_date-2,current_date+10)",member.id)
     await login(ctx,member.id)
     await login(page.context(),admin.id)
-    const css=await readFile('app/reference.css','utf8')
+    const css=await readFile('frontend/app/reference.css','utf8')
     const sprite=Buffer.from(css.match(/avatar\.real\{background-image:url\(data:image\/webp;base64,([\w+/=]+)/)[1],'base64')
     const portrait=await sharp(sprite).extract({left:0,top:0,width:418,height:418}).resize(192,192).webp().toBuffer()
     const profile=await post(ctx,'profile',{name:'Sam Riley',phone:'9000000000',avatar:'data:image/webp;base64,'+portrait.toString('base64')})
