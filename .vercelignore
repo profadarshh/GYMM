@@ -12,6 +12,13 @@ frontend/dist
 backend
 migrations
 tests
+render.yaml
+Dockerfile
+docker-compose.yml
+docker-compose.lan.yml
+DOCKER_SETUP.md
+LAN_SETUP.md
+certs
 node_modules
 *.pem
 *.key
