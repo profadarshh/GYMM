@@ -163,8 +163,9 @@ test('an unavailable API leaves a usable login and keyboard focus', async ({ pag
     route.fulfill({ status: 503, json: { error: 'Gateway unavailable' } }),
   )
   await page.goto('/login')
-  await page.getByRole('button', { name: 'Skip intro' }).click()
-  await expect(page.locator('.intro')).toHaveCount(0)
+  // The real intro self-dismisses after 2.2s. Assert recovery without relying on a click racing it.
+  await expect(page.locator('.intro')).toHaveCount(0, { timeout: 10000 })
+  await expect(page.locator('#app:not([inert])')).toBeVisible()
   const email = page.locator('[name=email]')
   await email.focus()
   await page.keyboard.press('Tab')
