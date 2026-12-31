@@ -19,7 +19,18 @@ test('edit a profile photo, crop and preview an ad, then zoom the published imag
     savedPhoto,
     published = false
   const a = { id: 'owner', role: 'admin', name: 'Owner', phone: '9876543210', email: 'owner@example.test' }
-  await page.route('**/api/**', (route) => {
+  // Capture the actual encoded blob before transport. WebKit omits file bodies in intercepted requests.
+  if (info.project.name === 'webkit-desktop')
+    await page.addInitScript(() => {
+      const send = window.fetch.bind(window)
+      window.fetch = async (url, options) => {
+        if (url === '/api/popup-upload' && options?.body instanceof Blob) {
+          window.poster = Array.from(new Uint8Array(await options.body.arrayBuffer()))
+        }
+        return send(url, options)
+      }
+    })
+  await page.route('**/api/**', async (route) => {
     const req = route.request()
     const { pathname, searchParams } = new URL(req.url())
     if (pathname === '/api/state')
@@ -38,7 +49,10 @@ test('edit a profile photo, crop and preview an ad, then zoom the published imag
         },
       })
     if (pathname === '/api/profile') savedPhoto = req.postDataJSON().avatar
-    if (pathname === '/api/popup-upload') ad = req.postDataBuffer()
+    if (pathname === '/api/popup-upload') {
+      const body = req.postDataBuffer()
+      ad = body?.length ? body : Buffer.from(await page.evaluate(() => window.poster))
+    }
     if (pathname === '/api/popup') {
       if (searchParams.has('image')) return route.fulfill({ body: ad, contentType: 'image/webp' })
       if (req.method() === 'POST') published = true
