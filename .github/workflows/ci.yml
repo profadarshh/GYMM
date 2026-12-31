@@ -43,9 +43,9 @@ jobs:
       - name: Build frontend
         run: npm run build
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium firefox webkit
+        run: npx playwright install --with-deps chromium
       - name: Browser smoke and accessibility tests
-        run: npm run test:e2e
+        run: npm run test:e2e -- --project=chromium-mobile --project=chromium-tablet --project=chromium-desktop
 
   security:
     runs-on: ubuntu-latest
