@@ -39,7 +39,7 @@ test('owner publishes a protected opening image for every destination',async({br
         await tab.keyboard.press('Escape')
         await tab.mouse.click(1,1)
         await expect(popup).toBeVisible()
-        await popup.getByRole('button').click()
+        await popup.getByRole('button',{name:'Close advertisement'}).click()
       }
       await expect(tab.locator('#app:not([inert])')).toBeVisible()
       await expect(popup).toHaveCount(0)
@@ -63,7 +63,7 @@ test('owner publishes a protected opening image for every destination',async({br
     await session(page.context(),'admin')
     await page.goto('/owner')
     await open()
-    const input=page.locator('#popupEditor input')
+    const input=page.locator('#popupEditor input[type=file]')
     const choose=buffer=>input.setInputFiles({name:'poster.png',mimeType:'image/png',buffer})
     await choose(Buffer.alloc(5242881))
     await expect(page.locator('#popupEditor [role=alert]')).toContainText('5 MB')
@@ -75,7 +75,7 @@ test('owner publishes a protected opening image for every destination',async({br
     expect((await page.request.post('/api/popup-upload',{headers:{...binary,origin:'https://example.invalid'},data:image})).status()).toBe(403)
     for(const label of ['Save draft','Replace with draft']){
       await choose(image)
-      await expect(preview).toBeVisible()
+      await expect(page.locator('#popupEditor canvas')).toBeVisible()
       await button(label).click()
       await expect(button('Publish')).toBeEnabled()
       await expect.poll(()=>preview.evaluate(i=>i.naturalWidth)).toBe(640)

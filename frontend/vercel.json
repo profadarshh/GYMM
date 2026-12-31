@@ -4,20 +4,6 @@
   "outputDirectory": null,
   "installCommand": "npm ci --include=dev",
   "buildCommand": "npm run build",
-  "rewrites": [
-    {
-      "source": "/manifest.webmanifest",
-      "destination": "https://apii.algions.com/manifest.webmanifest"
-    },
-    {
-      "source": "/icon.svg",
-      "destination": "https://apii.algions.com/icon.svg"
-    },
-    {
-      "source": "/favicon.ico",
-      "destination": "https://apii.algions.com/favicon.ico"
-    }
-  ],
   "headers": [
     {
       "source": "/(.*)",

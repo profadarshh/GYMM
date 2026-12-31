@@ -2,11 +2,12 @@ import type { Metadata } from 'next'
 import './globals.css'
 import { PortalProvider } from './components/PortalProvider'
 
-const gymName = process.env.GYM_NAME?.trim() || process.env.NEXT_PUBLIC_GYM_NAME?.trim() || ''
 export const viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' }
 
 export const metadata: Metadata = {
   description: 'Gym membership and attendance management',
+  icons: { apple: '/gym-180.png' },
+  appleWebApp: { capable: true, title: 'Gym Portal' },
   manifest: '/manifest.webmanifest',
 }
 
@@ -17,7 +18,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <meta name="theme-color" content="#0c0d0d" />
       </head>
       <body>
-        <PortalProvider gymName={gymName}>{children}</PortalProvider>
+        <PortalProvider>{children}</PortalProvider>
       </body>
     </html>
   )

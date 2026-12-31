@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.algions.gym.portal",
+    "sha256_cert_fingerprints": ["21:27:35:D3:56:0A:B6:D0:52:50:0F:C8:09:BF:56:E5:74:C7:68:4F:50:CA:65:B3:EA:9D:68:72:55:C6:9A:A3"]
+  }
+}]

@@ -1,0 +1,24 @@
+{
+  "id": "/",
+  "name": "Gym Portal",
+  "short_name": "Gym Portal",
+  "start_url": "/login",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0c0d0d",
+  "theme_color": "#0c0d0d",
+  "icons": [
+    {
+      "src": "/gym-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/gym-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 'use client'
-import { useState, type FormEvent } from 'react'
+import { useState, useRef, type FormEvent } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { api, formatStamp, type Notice } from '../lib/api'
 import { Icon } from './Icon'
@@ -8,33 +8,18 @@ import { SignOut } from './PortalShell'
 import { Row, PageHead, Empty, Card, Sheet, Avatar, KV, useAction, useGo, type Props } from './Shared'
 import { PopupManager } from './Popup'
 
-async function avatar(file: File) {
-  if (!file.size) return
-  if (file.size > 8388608 || !/^image\/(png|jpeg|webp)$/.test(file.type))
-    throw Error('Choose a PNG, WebP or JPEG under 8 MB.')
-  const src = URL.createObjectURL(file)
-  try {
-    const image = new Image()
-    image.src = src
-    await image.decode()
-    const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 256
-    const side = Math.min(image.width, image.height)
-    canvas
-      .getContext('2d')!
-      .drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 256, 256)
-    return canvas.toDataURL('image/jpeg', 0.83)
-  } finally {
-    URL.revokeObjectURL(src)
-  }
-}
+import { ImageEditor } from './ImageEditor'
+import { InstallApp } from './InstallApp'
 
 export function Profile({ state: { a }, refresh }: Props) {
   const { name, signOut } = usePortal()
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [photo, setPhoto] = useState<'empty' | 'pending' | 'ready'>('empty')
   const [mode, setMode] = useState('')
   const { run, error, busy } = useAction()
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (mode === 'edit' && photo === 'pending') return
     const data = new FormData(e.currentTarget)
     void run(async () => {
       if (mode === 'password') {
@@ -45,7 +30,7 @@ export function Profile({ state: { a }, refresh }: Props) {
         await api('profile', {
           name: data.get('name'),
           phone: data.get('phone'),
-          avatar: await avatar(data.get('avatar') as File),
+          avatar: canvas.current?.toDataURL('image/jpeg', 0.83),
         })
         await refresh()
       }
@@ -57,7 +42,13 @@ export function Profile({ state: { a }, refresh }: Props) {
       <PageHead
         title="Profile"
         action={
-          <button className="btn" onClick={() => setMode('edit')}>
+          <button
+            className="btn"
+            onClick={() => {
+              setPhoto('empty')
+              setMode('edit')
+            }}
+          >
             <Icon name="Pencil" size={19} />
             Edit profile
           </button>
@@ -74,6 +65,7 @@ export function Profile({ state: { a }, refresh }: Props) {
         <KV label="Gym">{name}</KV>
         {a.role === 'member' && <KV label="Member ID">{a.code}</KV>}
         <Row icon="KeyRound" title="Change password" onClick={() => setMode('password')} />
+        <InstallApp />
         <SignOut />
       </section>
       {mode && (
@@ -89,10 +81,7 @@ export function Profile({ state: { a }, refresh }: Props) {
                   Phone
                   <input name="phone" type="tel" required defaultValue={a.phone} />
                 </label>
-                <label className="fileField">
-                  Profile photo
-                  <input name="avatar" type="file" accept="image/webp,image/jpeg,image/png" />
-                </label>
+                <ImageEditor avatar canvas={canvas} onStatus={setPhoto} disabled={busy} />
               </>
             ) : (
               <>
@@ -117,7 +106,7 @@ export function Profile({ state: { a }, refresh }: Props) {
               </>
             )}
             {error}
-            <button className="btn" disabled={busy}>
+            <button className="btn" disabled={busy || (mode === 'edit' && photo === 'pending')}>
               {mode === 'edit' ? 'Save profile' : 'Update password'}
             </button>
           </form>

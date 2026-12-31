@@ -3,11 +3,14 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { Sheet, useAction } from './Shared'
 
+import { ImageEditor } from './ImageEditor'
+
 type Popup = { id: string; publication?: string; active: boolean }
 type Result = { popup: Popup | null }
 
 export function OpeningAd({ onOpen }: { onOpen: (open: boolean) => void }) {
   const [version, setVersion] = useState('')
+  const [zoom, setZoom] = useState(false)
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     let active = true
@@ -42,89 +45,65 @@ export function OpeningAd({ onOpen }: { onOpen: (open: boolean) => void }) {
       aria-label="Gym advertisement"
       onCancel={(e) => e.preventDefault()}
     >
-      <button aria-label="Close advertisement" onClick={close}>
-        ×
-      </button>
-      <img
-        alt="Gym advertisement"
-        src={'/api/popup?image=' + encodeURIComponent(version)}
-        onLoad={() => {
-          if (ref.current) {
-            ref.current.showModal()
-            onOpen(true)
-          }
-        }}
-        onError={() => setVersion('')}
-      />
+      <div className="adTools">
+        <button type="button" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>
+          {zoom ? 'Fit image' : 'Zoom in'}
+        </button>
+        <a href={'/api/popup?image=' + encodeURIComponent(version)} download="gym-offer.webp">
+          Save image
+        </a>
+        <button aria-label="Close advertisement" onClick={close}>
+          ×
+        </button>
+      </div>
+      <div className={'adViewport' + (zoom ? ' enlarged' : '')}>
+        <img
+          onClick={() => setZoom(!zoom)}
+          alt="Gym advertisement"
+          src={'/api/popup?image=' + encodeURIComponent(version)}
+          onLoad={() => {
+            if (ref.current) {
+              ref.current.showModal()
+              onOpen(true)
+            }
+          }}
+          onError={() => {
+            onOpen(false)
+            setVersion('')
+          }}
+        />
+      </div>
     </dialog>
   )
 }
 
 export function PopupManager({ close }: { close: () => void }) {
   const [popup, setPopup] = useState<Popup | null>()
-  const [file, setFile] = useState<File>()
-  const [preview, setPreview] = useState('')
-  const [invalid, setInvalid] = useState('')
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [status, setStatus] = useState<'empty' | 'pending' | 'ready'>('empty')
+  const [revision, setRevision] = useState(0)
+  const [proof, setProof] = useState('')
+  const [phone, setPhone] = useState(true)
+  const file = status !== 'empty'
   const { busy, error, run } = useAction()
   const id = popup?.id || 'none'
   async function load() {
     const result = await api<Result>('popup?preview=1')
     setPopup(result.popup)
-    setFile(undefined)
+    setStatus('empty')
+    setRevision((n) => n + 1)
   }
   useEffect(() => {
     void run(load)
   }, [])
-  useEffect(() => {
-    setInvalid('')
-    setPreview('')
-    if (!file) return
-    if (file.size > 5242880) {
-      setInvalid('Image exceeds 5 MB.')
-      return
-    }
-    if (!['image/jpeg', 'image/webp', 'image/png'].includes(file.type)) {
-      setInvalid('Choose JPEG, PNG or WebP.')
-      return
-    }
-    const url = URL.createObjectURL(file)
-    const img = new Image()
-    img.onload = () => {
-      const w = img.naturalWidth,
-        h = img.naturalHeight
-      if (Math.min(w, h) < 32 || Math.max(w, h) > 8192 || w * h > 24000000)
-        setInvalid('Use 32–8192 pixels per side and at most 24 megapixels.')
-      else setPreview(url)
-    }
-    img.onerror = () => setInvalid('Cannot preview this image.')
-    img.src = url
-    return () => {
-      img.onload = null
-      img.onerror = null
-      URL.revokeObjectURL(url)
-    }
-  }, [file])
   async function save() {
-    if (!file || !preview) return
-    let body: Blob = file
-    if (file.size > 4000000) {
-      const image = new Image()
-      image.src = preview
-      await image.decode()
-      const scale = Math.min(1, 1920 / Math.max(image.naturalWidth, image.naturalHeight))
-      const canvas = document.createElement('canvas')
-      canvas.width = image.naturalWidth * scale
-      canvas.height = image.naturalHeight * scale
-      canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
-      body = await new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob(
-          (blob) => (blob ? resolve(blob) : reject(Error('Try a smaller image.'))),
-          'image/webp',
-          0.9,
-        ),
-      )
-      if (body.size > 4000000) throw Error('Try a smaller image.')
-    }
+    const el = canvas.current
+    if (!el || status !== 'ready') return
+    if (Math.min(el.width, el.height) < 32) throw Error('Choose a larger photo or zoom out.')
+    const body = await new Promise<Blob>((resolve, reject) =>
+      el.toBlob((blob) => (blob ? resolve(blob) : reject(Error('Try another image.'))), 'image/webp', 0.9),
+    )
+    if (body.size > 4000000) throw Error('Try a smaller image.')
     const response = await fetch('/api/popup-upload', {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream', 'X-Popup-Id': id },
@@ -150,39 +129,56 @@ export function PopupManager({ close }: { close: () => void }) {
     </button>
   )
   const src =
-    preview ||
-    (!file && popup ? '/api/popup?preview=1&image=' + encodeURIComponent(popup.publication || id) : '')
+    !file && popup ? '/api/popup?preview=1&image=' + encodeURIComponent(popup.publication || id) : ''
   return (
     <Sheet title="Opening advertisement" close={close}>
       <div id="popupEditor" className="stack">
         <strong>
-          {popup === undefined
-            ? 'Loading…'
-            : !popup
-              ? 'No image'
-              : !popup.publication
-                ? 'Draft'
-                : popup.active
-                  ? 'Published · Active'
-                  : 'Published · Inactive'}
+          {file
+            ? 'Unsaved image'
+            : popup === undefined
+              ? 'Loading…'
+              : !popup
+                ? 'No image'
+                : !popup.publication
+                  ? 'Draft'
+                  : popup.active
+                    ? 'Published · Active'
+                    : 'Published · Inactive'}
         </strong>
         {src && <img className="popupPreview" src={src} alt="Advertisement preview" />}
-        <label className="fileField">
-          Advertisement image
-          <input
-            type="file"
-            key={id}
-            accept="image/jpeg,image/png,image/webp"
-            disabled={busy}
-            onChange={(e) => setFile(e.target.files?.[0])}
-          />
-        </label>
-        <small>
-          JPEG, PNG or WebP up to 5 MB. Saving a replacement takes the old image offline until you publish.
-        </small>
-        <p role="alert">{invalid}</p>
+        <ImageEditor key={revision} canvas={canvas} disabled={busy} onStatus={setStatus} />
+        {(src || status === 'ready') && (
+          <button
+            type="button"
+            className="btn outline"
+            onClick={() => setProof(canvas.current?.toDataURL('image/webp', 0.9) || src)}
+          >
+            Preview advertisement
+          </button>
+        )}
+        {proof && (
+          <Sheet title="Advertisement preview" close={() => setProof('')}>
+            <div className="cropButtons">
+              <button aria-pressed={phone} onClick={() => setPhone(true)}>
+                Phone
+              </button>
+              <button aria-pressed={!phone} onClick={() => setPhone(false)}>
+                Desktop
+              </button>
+            </div>
+            <div className={'posterProof ' + (phone ? 'portrait' : 'landscape')}>
+              <img src={proof} alt="Advertisement layout" />
+            </div>
+          </Sheet>
+        )}
+        <small>Saving a replacement takes the old image offline until you publish.</small>
         {error}
-        <button className="btn" disabled={busy || !preview || popup === undefined} onClick={() => run(save)}>
+        <button
+          className="btn"
+          disabled={busy || status !== 'ready' || popup === undefined}
+          onClick={() => run(save)}
+        >
           {popup ? 'Replace with draft' : 'Save draft'}
         </button>
         {popup && (

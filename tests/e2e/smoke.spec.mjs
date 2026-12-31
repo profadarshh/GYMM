@@ -8,7 +8,7 @@ test('startup renders a usable shell and does not expose a branded default', asy
   await expect(page.locator('#app:not([inert])')).toBeVisible()
   await expect(page.getByRole('button',{name:'Sign in as owner'})).toBeVisible()
   await expect(page.locator('#app')).toBeVisible()
-  const name = process.env.GYM_NAME?.trim() || process.env.NEXT_PUBLIC_GYM_NAME?.trim() || 'Gym Portal'
+  const name = 'Gym Portal'
   await expect(page.locator('.authPic .brand span')).toHaveText(name)
   const results = await new AxeBuilder({ page }).analyze()
   expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([])

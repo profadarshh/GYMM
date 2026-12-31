@@ -1,0 +1,30 @@
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies { classpath 'com.android.tools.build:gradle:8.7.2' }
+}
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'com.algions.gym.portal'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.algions.gym.portal'
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+    if (System.getenv('GYM_STORE')) {
+        signingConfigs {
+            release {
+                storeFile file(System.getenv('GYM_STORE'))
+                storePassword System.getenv('GYM_SIGNING_PASSWORD')
+                keyAlias 'gym'
+                keyPassword System.getenv('GYM_SIGNING_PASSWORD')
+            }
+        }
+        buildTypes.release.signingConfig = signingConfigs.release
+    }
+}
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0' }

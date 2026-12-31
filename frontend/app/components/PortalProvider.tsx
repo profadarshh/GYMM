@@ -20,14 +20,14 @@ const Portal = createContext<Session | null>(null)
 export const usePortal = () => useContext(Portal)!
 const defaults = { dark: false, accent: 'iron', still: false, alerts: true }
 
-export function PortalProvider({ gymName, children }: { gymName: string; children: ReactNode }) {
+export function PortalProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
   const [state, setState] = useState<PortalState | null>(null)
   const [ready, setReady] = useState(false)
   const [intro, setIntro] = useState(true)
   const [ad, setAd] = useState(false)
   const [preferences, setPreferences] = useState(defaults)
-  const [publicName, setPublicName] = useState(gymName)
+  const [publicName, setPublicName] = useState('')
   const name = state?.gym.name?.trim() || publicName || 'Gym Portal'
   const revision = useRef(0)
   const signOut = useCallback(() => {
@@ -39,7 +39,10 @@ export function PortalProvider({ gymName, children }: { gymName: string; childre
     const request = ++revision.current
     try {
       const next = await api<PortalState>('state')
-      if (revision.current === request) setState(next)
+      if (revision.current === request) {
+        setState(next)
+        setPublicName(next.gym.name?.trim() || '')
+      }
     } catch (error) {
       if (revision.current === request && error instanceof ApiError && error.status === 401) signOut()
       throw error
@@ -48,15 +51,12 @@ export function PortalProvider({ gymName, children }: { gymName: string; childre
 
   useEffect(() => {
     let current = true
-    // The public health response supplies a name on deployments without a Vercel override.
-    // Do not delay sign-in if the backend is cold or unreachable.
-    if (!gymName) {
-      void api<{ name?: string | null }>('health', undefined, 8000)
-        .then(({ name }) => {
-          if (current && name?.trim()) setPublicName(name.trim())
-        })
-        .catch(() => {})
-    }
+    // Keep sign-in available while the API wakes up.
+    void api<{ name?: string | null }>('health', undefined, 25000)
+      .then(({ name }) => {
+        if (current && !revision.current && name?.trim()) setPublicName(name.trim())
+      })
+      .catch(() => {})
     let prefs = defaults
     try {
       prefs = { ...defaults, ...JSON.parse(localStorage.getItem('algions-preferences') || '{}') }
@@ -85,7 +85,7 @@ export function PortalProvider({ gymName, children }: { gymName: string; childre
       current = false
       window.removeEventListener('gym-session-ended', signOut)
     }
-  }, [gymName, signOut])
+  }, [signOut])
   useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = preferences.dark ? 'dark' : 'light'

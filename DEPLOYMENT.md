@@ -57,6 +57,6 @@ Use PostgreSQL tools with credentials supplied by a secret store. Run pg_dump -F
 
 ## Public gym name and password recovery
 
-In the Vercel project for this domain, open Settings → Environment Variables. Set `GYM_NAME` to the exact public gym name for Production, then redeploy the frontend. The intro, sign-in form and browser title use it before login. If it is empty, the frontend reads `NEXT_PUBLIC_GYM_NAME`, then tries the public name from `/api/health`. It shows “Gym Portal” when no name is available. After authentication, the name saved in the owner’s gym settings takes precedence. Changing the Vercel value does not edit the database.
+Set the gym name in owner settings. The sign-in screen reads the public name from /api/health and falls back to Gym Portal while offline. Remove GYM_NAME and NEXT_PUBLIC_GYM_NAME from Vercel. Keep the Turnstile and API variables.
 
 For owner and member login and Forgot password, configure the public `TURNSTILE_SITE_KEY` on Vercel and its matching private `TURNSTILE_SECRET_KEY` on Render. The gateway also accepts `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, or reads the public key from Render’s `/api/public-config` if both Vercel keys are blank. Allow the production hostname in the Cloudflare widget. Render checks the hostname against APP_URL and requires a matching login or forgot action. Deploy the frontend and backend together. Keep the secret on Render. Use a separate test widget for local development.
