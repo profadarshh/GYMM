@@ -1,6 +1,8 @@
 'use client'
 import { useState } from 'react'
-import { type Visit, type PortalState, formatDate, shift } from '../lib/api'
+import { usePortal } from './PortalProvider'
+import { useAction } from './Shared'
+import { api, type Visit, type PortalState, formatDate, shift } from '../lib/api'
 import { Icon } from './Icon'
 import { useGo, Card, PageHead, Empty, Avatar, Badge, Row, active } from './Shared'
 import { PopupManager } from './Popup'
@@ -42,7 +44,11 @@ function Week({ state }: { state: PortalState }) {
   const go = useGo()
   const today = state.gym.today
   const dates = Array.from({ length: 7 }, (_, i) => shift(today, i - 6 - offset * 7))
-  const counts = dates.map((date) => state.daily ? state.daily.find(d=>d.gym_date===date)?.total || 0 : state.visits.filter((v) => v.gym_date === date).length)
+  const counts = dates.map((date) =>
+    state.daily
+      ? state.daily.find((d) => d.gym_date === date)?.total || 0
+      : state.visits.filter((v) => v.gym_date === date).length,
+  )
   const sum = counts.reduce((a, b) => a + b, 0)
   const short = { day: 'numeric', month: 'short' } as const
   return (
@@ -101,6 +107,8 @@ function Week({ state }: { state: PortalState }) {
 
 export function Dashboard({ state }: { state: PortalState }) {
   const go = useGo()
+  const { refresh } = usePortal()
+  const { busy, error, run } = useAction()
   const [manage, setManage] = useState(false)
   const {
     members,
@@ -109,6 +117,7 @@ export function Dashboard({ state }: { state: PortalState }) {
   } = state
   const date = formatDate(today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   const todayList = visits.filter((v) => v.gym_date === today)
+  const currentVisit = todayList.find((v) => !v.checked_out_at)
   const link = (path: string, label = 'View all') => (
     <button className="link" onClick={() => go(path)}>
       {label}
@@ -128,10 +137,25 @@ export function Dashboard({ state }: { state: PortalState }) {
               </b>
             </div>
             <div className="ironActions">
-              <button className="btn" onClick={() => go('scan')}>
-                <Icon name="ScanLine" size={19} />
-                Scan to check in
-              </button>
+              {currentVisit && state.gym.member_checkout ? (
+                <button
+                  className="btn"
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      await api('checkout', { id: currentVisit.id })
+                      await refresh()
+                    })
+                  }
+                >
+                  {busy ? 'Checking out…' : 'Check out'}
+                </button>
+              ) : (
+                <button className="btn" onClick={() => go('scan')}>
+                  <Icon name="ScanLine" size={19} />
+                  Scan to check in
+                </button>
+              )}
             </div>
           </section>
           <Week state={state} />
@@ -143,11 +167,12 @@ export function Dashboard({ state }: { state: PortalState }) {
               end={m && <Badge member={m} />}
               onClick={() => go('membership')}
             />
+            {error}
             {!!todayList.length && (
               <Row
                 icon="BadgeCheck"
-                title="Checked in today"
-                sub={time(todayList[0].checked_in_at)}
+                title={todayList[0].checked_out_at ? 'Checked out today' : 'Checked in today'}
+                sub={time(todayList[0].checked_out_at || todayList[0].checked_in_at)}
                 onClick={() => go('attendance?day=' + today)}
               />
             )}
@@ -184,8 +209,10 @@ export function Dashboard({ state }: { state: PortalState }) {
       </>
     )
   }
-  const prev = state.daily ? state.daily.find(d=>d.gym_date===shift(today,-1))?.total || 0 : visits.filter((v) => v.gym_date === shift(today, -1)).length
-  const countToday=state.daily?.find(d=>d.gym_date===today)?.total ?? todayList.length
+  const prev = state.daily
+    ? state.daily.find((d) => d.gym_date === shift(today, -1))?.total || 0
+    : visits.filter((v) => v.gym_date === shift(today, -1)).length
+  const countToday = state.daily?.find((d) => d.gym_date === today)?.total ?? todayList.length
   const change = prev ? Math.round(((countToday - prev) * 100) / prev) : 0
   const expiring = members
     .filter((m) => active(m) && m.validity === 'Expiring soon')
@@ -249,9 +276,15 @@ export function Dashboard({ state }: { state: PortalState }) {
         </section>
         <Week state={state} />
         <section className="card totals">
-          {stat('all', 'UsersRound', 'Total members', 'Members', state.counts?.total??members.length)}
-          {stat('active', 'BadgeCheck', 'Active plans', 'Active plans', state.counts?.active??members.filter(active).length)}
-          {stat('expiring', 'Clock3', 'Expiring soon', 'Expiring', state.counts?.expiring??expiring.length)}
+          {stat('all', 'UsersRound', 'Total members', 'Members', state.counts?.total ?? members.length)}
+          {stat(
+            'active',
+            'BadgeCheck',
+            'Active plans',
+            'Active plans',
+            state.counts?.active ?? members.filter(active).length,
+          )}
+          {stat('expiring', 'Clock3', 'Expiring soon', 'Expiring', state.counts?.expiring ?? expiring.length)}
         </section>
       </div>
       <div className="two">

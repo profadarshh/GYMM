@@ -7,15 +7,18 @@ import { readImage, removeImage, storePopup } from '../services/r2.mjs'
 
 const owner = async (q, sid) => check((await auth(q, sid)).role === 'admin', 'Owner only', 403)
 const current = ' from advertisements where popup_image is not null'
-const fields = 'id,active,publication,updated_at'
+const fields = 'id,active,publication,updated_at,popup_slot as slot'
 
 export async function popup(req, res) {
   const preview = req.query.preview === '1'
   if (preview) await owner(query, req.sid)
   const image = req.query.image
-  const [row] = await query('select ' + fields + (image ? ',popup_image' : '') + current +
-    (preview ? '' : ' and active and publication is not null'))
-  if (!image) return res.json({ popup: row || null })
+  const where=current+(preview?'':' and active and publication is not null')
+  if(!image){
+    const popups=await query('select '+fields+where+' order by popup_slot')
+    return res.json({popup:popups[0]||null,popups})
+  }
+  const [row]=await query('select '+fields+',popup_image'+where+' and coalesce(publication,id)::text=$1',image)
   check(row && image === (row.publication || row.id), 'Image unavailable', 404)
   const ref = row.popup_image
   const bytes = ref.startsWith('r2:') ? await (await readImage(ref))?.arrayBuffer() :
@@ -50,13 +53,15 @@ export async function managePopup(req, res) {
   const upload = req.path === '/popup-upload'
   const action = upload ? 'upload' : req.body?.action
   const expected = upload ? req.get('x-popup-id') : req.body?.id
+  const slot=Number(upload?(req.get('x-popup-slot')??1):(req.body?.slot??1))
+  check(Number.isInteger(slot)&&slot>=1&&slot<=3,'Choose ad slot 1, 2 or 3.')
   let fresh, old
   try {
     if (upload) fresh = await storePopup(await encode(req.body))
     await tx(async q => {
       await owner(q, req.sid)
       await q('select id from gym_settings for update')
-      const [row] = await q('select ' + fields + ',popup_image' + current)
+      const [row] = await q('select ' + fields + ',popup_image' + current+' and popup_slot=$1',slot)
       check((row?.id || 'none') === expected, 'Advertisement changed. Reopen management.', 409)
       const before = row && { active: row.active, publication: row.publication }
       let after
@@ -65,7 +70,7 @@ export async function managePopup(req, res) {
           old = row.popup_image
           await q('delete from advertisements where id=$1',row.id)
         }
-        if (upload) [after] = await q("insert into advertisements(title,body,active,popup_image) values('Opening advertisement','Image',false,$1) returning " + fields, fresh)
+        if (upload) [after] = await q("insert into advertisements(title,body,active,popup_image,popup_slot) values('Opening advertisement','Image',false,$1,$2) returning " + fields, fresh,slot)
         else check(row)
       } else {
         check(row && ['publish','activate','deactivate'].includes(action))

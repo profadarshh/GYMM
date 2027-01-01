@@ -265,3 +265,45 @@ test('public name appears before login from owner settings', async ({ page }) =>
   await expect(page.locator('.authPic .brand span')).toHaveText(expected)
   await expect(page).toHaveTitle('Sign in · ' + expected)
 })
+
+test('owner controls member checkout on home and attendance details', async ({page})=>{
+  await page.emulateMedia({reducedMotion:'reduce'})
+  let owner=true,enabled=false,checkout=false
+  await page.route('**/api/**',route=>{
+    const req=route.request(),path=new URL(req.url()).pathname
+    const send=json=>route.fulfill({json})
+    const visits=[{...data.visits[0],checked_out_at:checkout?'2026-12-31T10:00Z':null}]
+    if(path==='/api/state')return send({...data,visits,gym:{...gym,member_checkout:enabled},a:owner?{role:'admin',name:'Owner',id:'owner'}:member})
+    if(path==='/api/settings')enabled=req.postDataJSON().member_checkout
+    if(path==='/api/visits')return send({visits})
+    if(path==='/api/checkout'){
+      expect(req.postDataJSON().id).toBe('visit1')
+      expect(enabled).toBe(true)
+      checkout=true
+    }
+    return send({})
+  })
+  const button=name=>page.getByRole('button',{name,exact:true})
+  owner=false
+  await page.goto('/member')
+  await expect(button('Scan to check in')).toBeVisible()
+  await expect(button('Check out')).toHaveCount(0)
+  await page.goto('/member/attendance')
+  await page.getByText('Manual check-in',{exact:true}).click()
+  await expect(page.locator('dialog[open]')).toBeVisible()
+  await expect(button('Check out')).toHaveCount(0)
+  owner=true
+  await page.goto('/owner/settings?gym=1')
+  await page.locator('select[name=member_checkout]').selectOption('true')
+  await button('Save changes').click()
+  await expect.poll(()=>enabled).toBe(true)
+  owner=false
+  await page.goto('/member/attendance')
+  await page.getByText('Manual check-in',{exact:true}).click()
+  await expect(button('Check out')).toBeVisible()
+  await page.goto('/member')
+  await button('Check out').click()
+  await expect(page.getByText('Checked out today')).toBeVisible()
+  await expect(button('Scan to check in')).toBeVisible()
+  await expect(button('Check out')).toHaveCount(0)
+})

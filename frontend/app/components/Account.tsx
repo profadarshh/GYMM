@@ -256,14 +256,20 @@ export function Settings({ state, refresh }: Props) {
       </div>
       {popup && <PopupManager close={() => setPopup(false)} />}
       {edit && (
-        <Sheet title="Gym settings" close={() => {setLocating(false);setEdit(false)}}>
+        <Sheet
+          title="Gym settings"
+          close={() => {
+            setLocating(false)
+            setEdit(false)
+          }}
+        >
           <form
             onSubmit={(e) => {
               e.preventDefault()
               if (locating) return
               const data = Object.fromEntries(new FormData(e.currentTarget))
               void run(async () => {
-                await api('settings', data)
+                await api('settings', { ...data, member_checkout: data.member_checkout === 'true' })
                 await refresh()
                 setEdit(false)
               })
@@ -280,6 +286,13 @@ export function Settings({ state, refresh }: Props) {
             <label>
               Contact
               <input name="contact" defaultValue={g.contact || ''} />
+            </label>
+            <label>
+              Member checkout
+              <select name="member_checkout" defaultValue={String(!!g.member_checkout)}>
+                <option value="false">Admin only</option>
+                <option value="true">Allow members to check themselves out</option>
+              </select>
             </label>
             <LocationFields gym={g} locating={locating} setLocating={setLocating} />
             <label>

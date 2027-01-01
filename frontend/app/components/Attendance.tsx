@@ -208,7 +208,7 @@ export function Attendance({ state, refresh }: Props) {
               </>
             )
           ) : (
-            visit.gym_date === state.gym.today && (
+            (owner || state.gym.member_checkout) && visit.gym_date === state.gym.today && (
               <button
                 className="btn wide gapTop"
                 disabled={busy}

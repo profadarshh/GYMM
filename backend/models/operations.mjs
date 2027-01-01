@@ -15,6 +15,10 @@ export async function personal({ a, b, q, op, admin, log }) {
     )
     return
   }
+  if(!admin){
+    const [gym]=await q('select member_checkout from gym_settings for share')
+    check(gym.member_checkout,'Member checkout is disabled. Ask the front desk to check you out.',403)
+  }
   const [v] = await q(
     'update attendance set checked_out_at=now() where id=$1 and gym_date=current_date and checked_out_at is null and (member_id=$2 or $3) returning member_id',
     b.id,

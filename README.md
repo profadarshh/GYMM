@@ -8,12 +8,12 @@ Use [the Render Blueprint checklist](DEPLOYMENT.md#render-blueprint-checklist) b
 
 - **Members** supports server-side search, filters and batches of 50. New registrations and renewals with a positive plan price create one invoice due on the day of issue. Older memberships, free plans, assignments and extensions do not generate invoices.
 - **Billing** records payments already received. It does not debit customers. Open an invoice to record partial payments or print receipts. An unpaid invoice can be voided without cancelling the membership.
-- **Attendance** allows re-entry after checkout. Check out from a visit or from **Insights**. An open check-in counts toward occupancy for that gym day only. The background worker closes missed checkouts from the previous day at midnight India time and excludes estimated durations from the average.
+- **Attendance** allows re-entry after checkout. Owners can check out visits from Attendance or Insights. Enable **Settings → Gym settings → Member checkout** to let members check themselves out on Home or in visit details. The default is admin only. An open check-in counts toward occupancy for that gym day only. The background worker closes missed checkouts from the previous day at midnight India time and excludes estimated durations from the average.
 - **Reports → Renewals** lists completed renewal events. **Expirations** uses current expiry dates.
 - **Insights → Needs attention** shows up to 100 follow-ups. Enable reminders to send optional in-app inbox notices. The hourly worker checks for 7 and 15 days of inactivity on a current plan and overdue balances. It respects the member alert preference and sends at most one of these notices per day. Existing expiry notifications have a separate schedule.
 - **Insights → Staff access** lets owners select an existing active account. Reception permits scanning other members’ QR codes. Reporting permits viewing aggregate metrics including payment totals. Staff sign in as members and open the relevant page from the sidebar or **More**. To revoke both permissions, set both to **No access** and select **Remove access**. Staff should refresh after a permission change.
 
-Deploy the API with migration 018 before the new frontend. Backend startup applies migrations automatically. No new environment variables are needed. If rolling back, retain the session-aware attendance writer because earlier versions expect one attendance row per member per day.
+Deploy the API with migration 019 before the new frontend. Backend startup applies migrations automatically. No new environment variables are needed. If rolling back, retain the session-aware attendance writer because earlier versions expect one attendance row per member per day.
 
 ## Source layout
 

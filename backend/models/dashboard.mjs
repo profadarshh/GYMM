@@ -27,7 +27,7 @@ export async function dashboard(a, sid, params = {}) {
   const [qr] = admin ? await query(compact?'select created_at from qr_codes where revoked_at is null':'select payload,created_at from qr_codes where revoked_at is null') : []
   return {
     a,
-    gym: admin ? gym : { name: gym.name, address: gym.address, contact: gym.contact, today: gym.today, brand_color: gym.brand_color, brand_on_color: gym.brand_on_color, brand_name: gym.brand_name },
+    gym: admin ? gym : { member_checkout:gym.member_checkout, name: gym.name, address: gym.address, contact: gym.contact, today: gym.today, brand_color: gym.brand_color, brand_on_color: gym.brand_on_color, brand_name: gym.brand_name },
     qr,
     counts,
     members: slim ? await query(`select id,code,name,status,plan,expires_on,validity,avatar is not null avatar from roster

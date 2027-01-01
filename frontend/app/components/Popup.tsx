@@ -5,23 +5,31 @@ import { Sheet, useAction } from './Shared'
 
 import { ImageEditor } from './ImageEditor'
 
-type Popup = { id: string; publication?: string; active: boolean }
-type Result = { popup: Popup | null }
+type Popup = { slot?: number; id: string; publication?: string; active: boolean }
+type Result = { popup: Popup | null; popups?: Popup[] }
+function ads(result: Result) {
+  return result.popups ?? (result.popup ? [{ ...result.popup, slot: 1 }] : [])
+}
 
 export function OpeningAd({ onOpen }: { onOpen: (open: boolean) => void }) {
-  const [version, setVersion] = useState('')
+  const [versions, setVersions] = useState<string[]>([])
+  const [index, setIndex] = useState(0)
+  const version = versions[index]
+  const group = versions.join(',')
   const [zoom, setZoom] = useState(false)
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     let active = true
     void api<Result>('popup', undefined, 6000)
-      .then(({ popup }) => {
-        const id = popup?.publication
-        if (!active || !id) return
+      .then((result) => {
+        const ids = ads(result)
+          .filter((p) => p.active && p.publication)
+          .map((p) => p.publication!)
+        if (!active || !ids.length) return
         try {
-          if (sessionStorage.getItem('dismissed-popup') === id) return
+          if (sessionStorage.getItem('dismissed-popup') === ids.join(',')) return
         } catch {}
-        setVersion(id)
+        setVersions(ids)
       })
       .catch(() => {})
     return () => {
@@ -32,11 +40,11 @@ export function OpeningAd({ onOpen }: { onOpen: (open: boolean) => void }) {
   if (!version) return null
   function close() {
     try {
-      sessionStorage.setItem('dismissed-popup', version)
+      sessionStorage.setItem('dismissed-popup', group)
     } catch {}
     ref.current?.close()
     onOpen(false)
-    setVersion('')
+    setVersions([])
   }
   return (
     <dialog
@@ -52,6 +60,17 @@ export function OpeningAd({ onOpen }: { onOpen: (open: boolean) => void }) {
         <a href={'/api/popup?image=' + encodeURIComponent(version)} download="gym-offer.webp">
           Save image
         </a>
+        {versions.length > 1 && (
+          <button
+            type="button"
+            onClick={() => {
+              setZoom(false)
+              setIndex((index + 1) % versions.length)
+            }}
+          >
+            Next · {index + 1}/{versions.length}
+          </button>
+        )}
         <button aria-label="Close advertisement" onClick={close}>
           ×
         </button>
@@ -63,13 +82,15 @@ export function OpeningAd({ onOpen }: { onOpen: (open: boolean) => void }) {
           src={'/api/popup?image=' + encodeURIComponent(version)}
           onLoad={() => {
             if (ref.current) {
-              ref.current.showModal()
+              if (!ref.current.open) ref.current.showModal()
               onOpen(true)
             }
           }}
           onError={() => {
-            onOpen(false)
-            setVersion('')
+            setZoom(false)
+            setIndex(0)
+            if (versions.length === 1) onOpen(false)
+            setVersions(versions.filter((v) => v !== version))
           }}
         />
       </div>
@@ -78,7 +99,9 @@ export function OpeningAd({ onOpen }: { onOpen: (open: boolean) => void }) {
 }
 
 export function PopupManager({ close }: { close: () => void }) {
-  const [popup, setPopup] = useState<Popup | null>()
+  const [items, setItems] = useState<Popup[]>()
+  const [slot, setSlot] = useState(1)
+  const popup = items ? (items.find((p) => p.slot === slot) ?? null) : undefined
   const canvas = useRef<HTMLCanvasElement>(null)
   const [status, setStatus] = useState<'empty' | 'pending' | 'ready'>('empty')
   const [revision, setRevision] = useState(0)
@@ -89,7 +112,7 @@ export function PopupManager({ close }: { close: () => void }) {
   const id = popup?.id || 'none'
   async function load() {
     const result = await api<Result>('popup?preview=1')
-    setPopup(result.popup)
+    setItems(ads(result))
     setStatus('empty')
     setRevision((n) => n + 1)
   }
@@ -106,7 +129,7 @@ export function PopupManager({ close }: { close: () => void }) {
     if (body.size > 4000000) throw Error('Try a smaller image.')
     const response = await fetch('/api/popup-upload', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/octet-stream', 'X-Popup-Id': id },
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Popup-Id': id, 'X-Popup-Slot': String(slot) },
       body,
     })
     if (!response.ok)
@@ -120,7 +143,7 @@ export function PopupManager({ close }: { close: () => void }) {
       onClick={() =>
         run(async () => {
           if (op === 'delete' && !confirm('Delete the opening advertisement?')) return
-          await api('popup', { id, action: op })
+          await api('popup', { id, slot, action: op })
           await load()
         })
       }
@@ -133,6 +156,35 @@ export function PopupManager({ close }: { close: () => void }) {
   return (
     <Sheet title="Opening advertisement" close={close}>
       <div id="popupEditor" className="stack">
+        {items && (
+          <>
+            <strong aria-live="polite">
+              {items.length}/3 slots used · {items.filter((p) => p.active && p.publication).length} live
+            </strong>
+            <div className="cropButtons" aria-label="Advertisement slots">
+              {[1, 2, 3].map((n) => {
+                const ad = items.find((p) => p.slot === n)
+                return (
+                  <button
+                    type="button"
+                    key={n}
+                    disabled={busy}
+                    aria-pressed={n === slot}
+                    onClick={() => {
+                      if (slot === n || (file && !confirm('Discard this unsaved edit?'))) return
+                      setSlot(n)
+                      setProof('')
+                      setStatus('empty')
+                      setRevision((v) => v + 1)
+                    }}
+                  >
+                    Ad {n} · {!ad ? 'Empty' : !ad.publication ? 'Draft' : ad.active ? 'Live' : 'Off'}
+                  </button>
+                )
+              })}
+            </div>
+          </>
+        )}
         <strong>
           {file
             ? 'Unsaved image'
@@ -147,7 +199,7 @@ export function PopupManager({ close }: { close: () => void }) {
                     : 'Published · Inactive'}
         </strong>
         {src && <img className="popupPreview" src={src} alt="Advertisement preview" />}
-        <ImageEditor key={revision} canvas={canvas} disabled={busy} onStatus={setStatus} />
+        {items && <ImageEditor key={revision} canvas={canvas} disabled={busy} onStatus={setStatus} />}
         {(src || status === 'ready') && (
           <button
             type="button"
@@ -172,7 +224,7 @@ export function PopupManager({ close }: { close: () => void }) {
             </div>
           </Sheet>
         )}
-        <small>Saving a replacement takes the old image offline until you publish.</small>
+        {popup && <small>Replacing this ad takes only this slot offline until you publish.</small>}
         {error}
         <button
           className="btn"

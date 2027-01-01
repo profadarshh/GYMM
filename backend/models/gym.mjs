@@ -10,6 +10,7 @@ export async function activePoster() {
 }
 export async function configure({ q, b, op, id, log, g }) {
   if (op === 'settings') {
+    check(b.member_checkout===undefined||typeof b.member_checkout==='boolean','Invalid checkout option')
     const presets = { '#086347': ['Green & White', '#FFFFFF'] }
     const color = '#086347'
     const preset = presets[color]
@@ -24,7 +25,7 @@ export async function configure({ q, b, op, id, log, g }) {
     )
     check(preset && (!b.brand_on_color || b.brand_on_color.toUpperCase() === preset[1]), 'Invalid brand theme')
     const [after] = await q(
-      'update gym_settings set name=$1,address=$2,contact=$3,latitude=$4,longitude=$5,radius_m=$6,accuracy=$7,reminders=$8,brand_color=$9,brand_on_color=$10,brand_name=$11 returning *',
+      'update gym_settings set name=$1,address=$2,contact=$3,latitude=$4,longitude=$5,radius_m=$6,accuracy=$7,reminders=$8,brand_color=$9,brand_on_color=$10,brand_name=$11,member_checkout=coalesce($12,member_checkout) returning *',
       b.name.trim(),
       b.address,
       b.contact,
@@ -36,6 +37,7 @@ export async function configure({ q, b, op, id, log, g }) {
       color,
       preset[1],
       preset[0],
+      b.member_checkout??null,
     )
     await log(null, g, after)
     return

@@ -11,6 +11,7 @@ export type Account = {
 }
 
 export type Gym = {
+  member_checkout?:boolean
   name: string
   address?: string
   contact?: string

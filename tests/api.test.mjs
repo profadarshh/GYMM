@@ -116,6 +116,14 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  assert.equal(summary.occupancy,1)
  cookie=member
  assert.equal((await api('billing?due=1')).invoices[0].paid,40000)
+ assert.equal((await state()).gym.member_checkout,false)
+ await api('checkout',{id:summary.inside[0].id},403)
+ await api('settings',{member_checkout:true},403)
+ cookie=owner
+ const gymOptions={...gps,name:'Muscle Factory',radius:120,reminders:'7,1,0'}
+ await api('settings',{...gymOptions,member_checkout:true})
+ cookie=member
+ assert.equal((await state()).gym.member_checkout,true)
  await api('checkout',{id:summary.inside[0].id})
  await api('checkout',{id:summary.inside[0].id},409)
  cookie=owner
@@ -127,6 +135,12 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  assert.equal((await api('business')).visits,2)
  assert.equal((await api('business')).visitors,1)
  await api('manual',{id,reason:'Duplicate'},409)
+ await api('settings',{...gymOptions,member_checkout:false})
+ const openVisit=(await api('insights')).inside[0].id
+ cookie=member
+ await api('checkout',{id:openVisit},403)
+ cookie=owner
+ await api('checkout',{id:openVisit})
  await db.query("update attendance set gym_date=current_date-1,checked_in_at=now()-interval '1 day' where member_id=$1",[id])
  await api('manual',{id,reason:'Camera offline'})
  assert.ok((await state()).logs.some(l=>l.operation==='manual'&&l.reason==='Camera offline'))
