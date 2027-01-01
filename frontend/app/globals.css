@@ -127,3 +127,7 @@ aside nav {min-height:0;overflow-y:auto}
  dialog.sheet:has(.invoicePaper)::backdrop {background:none}
  .invoicePaper,.invoicePaper * {visibility:visible!important;color:black!important}
 }
+
+@media (max-width: 389px) {
+  .signin .roles button .icon { display: none; }
+}

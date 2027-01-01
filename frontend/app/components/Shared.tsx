@@ -10,7 +10,7 @@ export function useGo() {
   const router = useRouter()
   const { state } = usePortal()
   return (page = '') =>
-    router.push((state?.a.role === 'admin' ? '/owner' : '/member') + (page ? '/' + page : ''))
+    router.push((state?.a.role === 'admin' ? '/owner' : state?.a.role === 'staff' ? '/staff' : '/member') + (page ? '/' + page : ''))
 }
 export function Bell() {
   const { state, preferences } = usePortal()

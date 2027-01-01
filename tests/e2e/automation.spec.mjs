@@ -67,6 +67,7 @@ test('paged directory, staff permissions, reminders and renewal history', async 
     if (pathname === '/api/attention')
       return send({ enabled, team, list: [{ ...acc, category: 'Inactive', days: 8, total: 1 }] })
     if (pathname === '/api/followups') enabled = req.postDataJSON().enabled
+    if (pathname === '/api/staff' && req.method() === 'GET') return send({ team })
     if (pathname === '/api/staff')
       team = [{ ...req.postDataJSON(), account_id: acc.id, name: acc.name, code: acc.code }]
     if (pathname === '/api/visits') return send({ visits: [] })
@@ -106,7 +107,8 @@ test('paged directory, staff permissions, reminders and renewal history', async 
   await page.goto('/owner/insights')
   await button('Enable reminders').click()
   await expect(button('Disable reminders')).toBeVisible()
-  await button('Add staff').click()
+  await page.goto('/owner/staff')
+  await button('Link existing member').click()
   await page.getByLabel('Find active account').fill(acc.name)
   await page.locator('dialog .row').click()
   await page.getByRole('combobox', { name: 'Reception' }).selectOption('true')

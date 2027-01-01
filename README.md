@@ -47,3 +47,13 @@ For a fresh database with live email, set ADMIN_EMAIL to a real address before f
 Create or enable a plan before adding members. Members receive a one-use setup link and temporary password. After choosing a new password, sign in again. In Members, clear filters or refresh to see other sessions' changes. Review imported plans before enabling them. Go to Settings at the gym to configure location, then generate and print the QR.
 
 For local source checks use npm ci and npm run build. For testing see TEST_REPORT.md. For hosting see ENVIRONMENT_SETUP.md, SECURITY.md and DEPLOYMENT.md.
+
+## Staff management
+
+Owners open **Staff management** from the sidebar or **More** on mobile. Select **Add staff**, enter a name, a unique email and a phone number, and assign Reception, Reporting or both. The invitation email includes a 24-hour activation link and a temporary password. Staff set their own password and sign in using **Staff** or `/staff`. No membership, invoice or personal check-in is created.
+
+Reception can scan member QR codes and confirm the member photo. Reporting can view aggregate attendance and payment totals. Neither permission grants member administration or billing access. Changing a standalone employee’s permissions ends their current session. **Disable login** revokes access and outstanding invitations. Select a disabled employee and assign permissions to send a fresh invitation.
+
+Existing members can still use **Link existing member** and sign in through **Member**. Removing their extra permissions leaves their membership intact.
+
+Deploy the backend with migration `020_staff_accounts.sql` before using the new portal. Invitations use the existing email configuration.

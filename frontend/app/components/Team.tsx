@@ -1,12 +1,20 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { api, money, type Member } from '../lib/api'
-import { Card, Row, KV, Sheet, useAction, useGo } from './Shared'
+import { PageHead, Card, Row, KV, Sheet, useAction, useGo } from './Shared'
 
-type Access = { account_id: string; name: string; code: string; reporting: boolean; reception: boolean }
+type Access = {
+  account_id: string
+  name: string
+  code?: string
+  email?: string
+  role?: 'member' | 'staff'
+  status?: string
+  reporting: boolean
+  reception: boolean
+}
 type Queue = {
   enabled: boolean
-  team: Access[]
   list: { id: string; name: string; code: string; category: string; days: number; total: number }[]
 }
 type Totals = {
@@ -68,46 +76,13 @@ export function Business() {
 
 export function Team() {
   const [data, set] = useState<Queue>()
-  const [selected, choose] = useState<Access | null>()
-  const [search, query] = useState('')
-  const [matches, list] = useState<Member[]>([])
-  const [failure, fail] = useState('')
   const { run, busy, error } = useAction()
   const go = useGo()
   const load = async () => set(await api<Queue>('attention'))
   useEffect(() => {
     void run(load)
   }, [])
-  useEffect(() => {
-    list([])
-    fail('')
-    if (!search.trim() || selected !== null) return
-    let live = true
-    const timer = setTimeout(
-      () =>
-        api<{ rows: Member[] }>('directory?search=' + encodeURIComponent(search))
-          .then(({ rows }) => {
-            if (live) list(rows.filter((m) => m.status === 'active'))
-          })
-          .catch((e) => {
-            if (live) fail(e.message)
-          }),
-      250,
-    )
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [search, selected])
-  function save(reception: boolean, reporting: boolean) {
-    if (!selected) return
-    void run(async () => {
-      await api('staff', { id: selected.account_id, reception, reporting })
-      await load()
-      choose(undefined)
-    })
-  }
-  if (!data?.team) return error
+  if (!data?.list) return error
   return (
     <>
       <Card
@@ -151,15 +126,72 @@ export function Team() {
           />
         ))}
       </Card>
+      <Card title="Staff access" cls="gapTop">
+        <Row icon="UsersRound" title="Staff management" onClick={() => go('staff')} />
+      </Card>
+    </>
+  )
+}
+
+export function StaffManagement() {
+  const [data, set] = useState<{ team: Access[] }>()
+  const [confirmDisable, setConfirmDisable] = useState(false)
+  const [notice, notify] = useState('')
+  const [selected, choose] = useState<Access | null>()
+  const [search, query] = useState('')
+  const [matches, list] = useState<Member[]>([])
+  const [failure, fail] = useState('')
+  const { run, busy, error } = useAction()
+  const load = async () => set(await api<{ team: Access[] }>('staff'))
+  useEffect(() => {
+    void run(load)
+  }, [])
+  useEffect(() => {
+    list([])
+    fail('')
+    if (!search.trim() || selected !== null) return
+    let live = true
+    const timer = setTimeout(
+      () =>
+        api<{ rows: Member[] }>('directory?search=' + encodeURIComponent(search))
+          .then(({ rows }) => {
+            if (live) list(rows.filter((m) => m.status === 'active'))
+          })
+          .catch((e) => {
+            if (live) fail(e.message)
+          }),
+      250,
+    )
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [search, selected])
+  function save(body: Record<string, unknown>, message: string) {
+    void run(async () => {
+      await api('staff', body)
+      choose(undefined)
+      setConfirmDisable(false)
+      notify(message)
+      await load()
+    })
+  }
+  const creating = selected?.account_id === ''
+  const disabled = selected?.status === 'deactivated'
+  const enabled = selected?.reception || selected?.reporting
+  return (
+    <>
+      <PageHead title="Staff management" />
+      {notice && <p role="status">{notice}</p>}
       <Card
-        cls="gapTop"
         title="Staff access"
         action={
           <button
-            className="link"
+            className="btn"
+            disabled={busy || !data}
             onClick={() => {
-              query('')
-              choose(null)
+              notify('')
+              choose({ account_id: '', role: 'staff', name: '', reception: false, reporting: false })
             }}
           >
             Add staff
@@ -167,13 +199,39 @@ export function Team() {
         }
       >
         {selected === undefined && error}
-        <p className="hint">Grant access to an active account. Staff sign in through the member portal.</p>
-        {data.team.map((t) => (
+        <p className="hint">Staff use the Staff sign-in tab. No membership is required.</p>
+        <button
+          className="link"
+          disabled={busy || !data}
+          onClick={() => {
+            notify('')
+            query('')
+            choose(null)
+          }}
+        >
+          Link existing member
+        </button>
+        {!data && !busy && (
+          <button className="link" onClick={() => run(load)}>
+            Retry
+          </button>
+        )}
+        {data?.team.map((t) => (
           <Row
             icon="UsersRound"
             key={t.account_id}
             title={t.name}
-            sub={[t.code, t.reception ? 'Reception' : '', t.reporting ? 'Reporting' : '']
+            sub={[
+              t.role === 'staff'
+                ? t.status === 'deactivated'
+                  ? 'Disabled'
+                  : t.status === 'pending'
+                    ? 'Invited'
+                    : 'Staff'
+                : t.code,
+              t.reception ? 'Reception' : '',
+              t.reporting ? 'Reporting' : '',
+            ]
               .filter(Boolean)
               .join(' · ')}
             onClick={() => choose(t)}
@@ -182,13 +240,37 @@ export function Team() {
       </Card>
       {selected !== undefined && (
         <Sheet
-          title="Staff access"
+          title={creating ? 'Add staff' : selected === null ? 'Link existing member' : 'Staff access'}
           close={() => {
-            if (!busy) choose(undefined)
+            if (!busy) {
+              setConfirmDisable(false)
+              choose(undefined)
+            }
           }}
         >
-          {selected === null ? (
+          {confirmDisable && selected ? (
             <>
+              <p>Disable {selected.name}’s staff login and sign them out immediately?</p>
+              {error}
+              <button
+                className="btn wide gapTop"
+                disabled={busy}
+                onClick={() =>
+                  save(
+                    { id: selected.account_id, reception: false, reporting: false },
+                    'Staff login disabled.',
+                  )
+                }
+              >
+                Confirm disable
+              </button>
+              <button className="link wide" disabled={busy} onClick={() => setConfirmDisable(false)}>
+                Cancel
+              </button>
+            </>
+          ) : selected === null ? (
+            <>
+              <p className="hint">Linked members continue to use Member sign-in.</p>
               <label>
                 Find active account
                 <input type="search" value={search} onChange={(e) => query(e.target.value)} />
@@ -202,7 +284,7 @@ export function Team() {
                   sub={m.code + ' · ' + m.email}
                   onClick={() =>
                     choose(
-                      data.team.find((t) => t.account_id === m.id) || {
+                      data?.team.find((t) => t.account_id === m.id) || {
                         account_id: m.id,
                         name: m.name,
                         code: m.code || '',
@@ -216,15 +298,61 @@ export function Team() {
             </>
           ) : (
             <>
-              <h3>
-                {selected.name} · {selected.code}
-              </h3>
               <form
                 onSubmit={(e) => {
                   e.preventDefault()
-                  save(selected.reception, selected.reporting)
+                  const { reception, reporting, account_id: id } = selected
+                  if (selected.role === 'staff' && !enabled) {
+                    setConfirmDisable(true)
+                    return
+                  }
+                  if (creating) {
+                    const fields = Object.fromEntries(new FormData(e.currentTarget))
+                    save({ ...fields, action: 'create', reception, reporting }, 'Staff invitation queued.')
+                  } else {
+                    save(
+                      { id, reception, reporting },
+                      disabled ? 'New invitation queued.' : enabled ? 'Access saved.' : 'Access removed.',
+                    )
+                  }
                 }}
               >
+                {creating ? (
+                  <>
+                    <label>
+                      Full name
+                      <input name="name" maxLength={80} required />
+                    </label>
+                    <label>
+                      Email address
+                      <input name="email" type="email" maxLength={254} required />
+                    </label>
+                    <label>
+                      Phone
+                      <input name="phone" type="tel" maxLength={20} required />
+                    </label>
+                    <p className="hint">
+                      Select at least one permission. The email invitation is valid for 24 hours.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <h3>{selected.name}</h3>
+                    <p className="hint">{selected.email || selected.code}</p>
+                    {selected.status === 'pending' && (
+                      <button
+                        type="button"
+                        className="link"
+                        disabled={busy}
+                        onClick={() =>
+                          save({ id: selected.account_id, action: 'resend' }, 'New invitation queued.')
+                        }
+                      >
+                        Resend invitation
+                      </button>
+                    )}
+                  </>
+                )}
                 <label>
                   Reception
                   <select
@@ -246,21 +374,36 @@ export function Team() {
                   </select>
                 </label>
                 {error}
+                {!creating && !disabled && selected.role === 'staff' && !enabled && (
+                  <p className="hint">
+                    Removing both permissions disables this login and signs the employee out.
+                  </p>
+                )}
                 <button
                   className="btn"
                   disabled={
                     busy ||
-                    (!selected.reception &&
-                      !selected.reporting &&
-                      !data.team.some((t) => t.account_id === selected.account_id))
+                    (!enabled && (disabled || !data?.team.some((t) => t.account_id === selected.account_id)))
                   }
                 >
-                  {selected.reception ||
-                  selected.reporting ||
-                  !data.team.some((t) => t.account_id === selected.account_id)
-                    ? 'Save access'
-                    : 'Remove access'}
+                  {creating
+                    ? 'Send invitation'
+                    : disabled
+                      ? 'Reinvite staff'
+                      : enabled
+                        ? 'Save access'
+                        : 'Remove access'}
                 </button>
+                {!creating && !disabled && selected.role === 'staff' && enabled && (
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={busy}
+                    onClick={() => setConfirmDisable(true)}
+                  >
+                    Disable login
+                  </button>
+                )}
               </form>
             </>
           )}

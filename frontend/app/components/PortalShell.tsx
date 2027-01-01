@@ -8,6 +8,7 @@ import { Avatar, Bell, Card, PageHead, Row, Sheet, useAction, useGo } from './Sh
 
 const pages: Record<string, [string, string]> = {
   '': ['Overview', 'LayoutGrid'],
+  staff: ['Staff management', 'UsersRound'],
   members: ['Members', 'UsersRound'],
   attendance: ['Attendance', 'CalendarCheck'],
   plans: ['Plans', 'CreditCard'],
@@ -51,10 +52,16 @@ export function PortalShell({ state, children }: { state: PortalState; children:
   const { run, error } = useAction()
   const page = usePathname().split('/')[2] || ''
   const owner = state.a.role === 'admin'
+  const employee = state.a.role === 'staff'
+  const work = [
+    ...(state.staff?.reception ? ['reception'] : []),
+    ...(state.staff?.reporting ? ['business'] : []),
+  ]
   const nav = owner
     ? [
         '',
         'members',
+        'staff',
         'attendance',
         'plans',
         'qr',
@@ -65,20 +72,14 @@ export function PortalShell({ state, children }: { state: PortalState; children:
         'activity',
         'settings',
       ]
-    : [
-        '',
-        'membership',
-        'scan',
-        'attendance',
-        'billing',
-        ...(state.staff?.reception ? ['reception'] : []),
-        ...(state.staff?.reporting ? ['business'] : []),
-        'notifications',
-        'settings',
-      ]
+    : employee
+      ? ['', ...work, 'notifications', 'settings']
+      : ['', 'membership', 'scan', 'attendance', 'billing', ...work, 'notifications', 'settings']
   const bottom = owner
     ? ['', 'members', 'qr', 'attendance', 'more']
-    : ['', 'membership', 'scan', 'attendance', 'more']
+    : employee
+      ? ['', ...work, 'more']
+      : ['', 'membership', 'scan', 'attendance', 'more']
   const unread = state.notes.filter((n) => !n.read_at).length
   function item(path: string, small = false) {
     const selected = page === path || (small && path === 'more' && !bottom.includes(page))
@@ -91,7 +92,15 @@ export function PortalShell({ state, children }: { state: PortalState; children:
         onClick={() => go(path)}
       >
         <Icon name={icon} size={small ? 22 : 20} />
-        <span>{small && !path ? 'Home' : small && path === 'membership' ? 'My plan' : label}</span>
+        <span>
+          {small && !path
+            ? 'Home'
+            : small && path === 'membership'
+              ? 'My plan'
+              : small && path === 'business'
+                ? 'Summary'
+                : label}
+        </span>
         {path === 'notifications' && unread > 0 && <b>{unread}</b>}
       </button>
     )
@@ -132,7 +141,7 @@ export function PortalShell({ state, children }: { state: PortalState; children:
             <Avatar person={state.a} />
             <span className="grow">
               <strong>{state.a.name}</strong>
-              <small>{owner ? 'Gym owner' : 'Member'}</small>
+              <small>{owner ? 'Gym owner' : employee ? 'Staff' : 'Member'}</small>
             </span>
             <Icon name="ChevronDown" size={17} />
           </button>

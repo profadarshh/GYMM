@@ -1,3 +1,4 @@
+import { manageStaff } from '../models/staff.mjs'
 import { staff, configureAccess } from '../models/automation.mjs'
 import { tx } from '../database.mjs'
 import { personal, bill } from '../models/operations.mjs'
@@ -19,6 +20,10 @@ export async function action(req, res) {
       admin = a.role === 'admin'
     const log = (target, before, after) => audit(q, a.id, op, target, before, after, b.reason)
     const context = { q, a, admin, log, b, id, op, sid: req.sid }
+    if (a.role === 'staff') {
+      check(['preferences', 'logout', 'password', 'profile', 'push', 'read', 'deleteNotification', 'scanMember'].includes(op),
+        'This action is unavailable to staff.', 403)
+    }
     if (['preferences', 'checkout'].includes(op)) return personal(context)
     if (['logout', 'password', 'profile', 'renewalRequest'].includes(op)) return updateAccount(context)
     if (['push', 'read', 'deleteNotification'].includes(op)) return updatePreferences(context)
@@ -33,7 +38,8 @@ export async function action(req, res) {
       return attendance({ ...context, admin: true, g: {} })
     }
     check(admin || op === 'scan', 'Owner only', 403)
-    if (['staff', 'followups'].includes(op)) return configureAccess(context)
+    if (op === 'staff') return manageStaff(context)
+    if (op === 'followups') return configureAccess(context)
     if (['invoice', 'payment', 'voidInvoice'].includes(op)) return bill(context)
     if (op === 'revokeMemberQr') {
       await revokeMemberQr(q, id)

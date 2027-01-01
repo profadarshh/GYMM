@@ -12,7 +12,7 @@ export function LoginScreen({
   gymName: string
   onAuthenticated: () => Promise<void>
 }) {
-  const [role, setRole] = useState<'owner' | 'member'>('owner')
+  const [role, setRole] = useState<'owner' | 'member' | 'staff'>('owner')
   const [mode, setMode] = useState<'login' | 'forgot' | 'activation' | 'reset'>('login')
   const [email, setEmail] = useState('')
   const [token, setToken] = useState('')
@@ -26,7 +26,9 @@ export function LoginScreen({
     forgot = mode === 'forgot'
 
   useEffect(() => {
-    if (new URLSearchParams(location.search).get('portal') === 'member') setRole('member')
+    const portal = new URLSearchParams(location.search).get('portal')
+    if (portal === 'staff' || location.pathname.split('/')[1] === 'staff') setRole('staff')
+    else if (portal === 'member') setRole('member')
     const match = location.hash.match(/^#(activation|reset)=(.+)$/)
     if (match) {
       setToken(match[2])
@@ -55,16 +57,17 @@ export function LoginScreen({
         change('login')
         setNotice('If that account exists, recovery instructions have been sent.')
       } else if (!login) {
-        await api('auth/setup', {
+        const account = await api<{ role: string }>('auth/setup', {
           token,
           temp: form.get('temp') || undefined,
           password: form.get('password'),
         })
         change('login')
+        if (account?.role === 'staff' || account?.role === 'member') setRole(account.role)
         setNotice('Password updated. Sign in with your new password.')
       } else {
         const result = await api<{ activation?: string }>('auth/login', {
-          role: role === 'owner' ? 'admin' : 'member',
+          role: role === 'owner' ? 'admin' : role,
           email: email.trim(),
           password: form.get('password'),
           turnstileToken: verification,
@@ -102,7 +105,7 @@ export function LoginScreen({
           <h1>{login ? 'Welcome back' : forgot ? 'Recover access' : 'Set your password'}</h1>
           {login && (
             <div className="roles" role="group" aria-label="Choose account type">
-              {(['owner', 'member'] as const).map((kind) => (
+              {(['owner', 'member', 'staff'] as const).map((kind) => (
                 <button
                   key={kind}
                   type="button"
@@ -115,8 +118,8 @@ export function LoginScreen({
                     setError('')
                   }}
                 >
-                  <Icon name={kind === 'owner' ? 'UserRoundCog' : 'Dumbbell'} size={18} />
-                  {kind === 'owner' ? 'Owner' : 'Member'}
+                  <Icon name={kind === 'owner' ? 'UserRoundCog' : kind === 'staff' ? 'UsersRound' : 'Dumbbell'} size={18} />
+                  {kind === 'owner' ? 'Owner' : kind === 'staff' ? 'Staff' : 'Member'}
                 </button>
               ))}
             </div>

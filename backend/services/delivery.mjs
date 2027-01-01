@@ -29,7 +29,7 @@ async function deliver(j) {
       try {
         await messaging.send({
           token,
-          data: { title, body, url: target_path?.startsWith('member:') && a.role === 'admin' ? '/owner/members/' + target_path.slice(7) : '/member/notifications' },
+          data: { title, body, url: target_path?.startsWith('member:') && a.role === 'admin' ? '/owner/members/' + target_path.slice(7) : a.role === 'staff' ? '/staff/notifications' : '/member/notifications' },
         })
       } catch (e) {
         if (e.code?.includes('registration-token')) await query('delete from devices where token=$1', token)

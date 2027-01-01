@@ -7,6 +7,7 @@ import { PortalShell } from './PortalShell'
 import dynamic from 'next/dynamic'
 import { usePortal } from './PortalProvider'
 const OwnerViews = dynamic(() => import('./OwnerViews').then((m) => m.OwnerViews))
+const StaffViews = dynamic(() => import('./StaffViews'))
 const MemberViews = dynamic(() => import('./MemberViews').then((m) => m.MemberViews))
 const Operations = dynamic(() => import('./Operations'))
 
@@ -41,7 +42,7 @@ export function GymApp() {
       live = false
     }
   }, [summary, full, detail])
-  const home = state?.a.role === 'admin' ? '/owner' : '/member'
+  const home = state?.a.role === 'admin' ? '/owner' : state?.a.role === 'staff' ? '/staff' : '/member'
   useEffect(() => {
     if (state && pathname.split('/')[1] !== home.slice(1)) router.replace(home)
   }, [state, home, pathname, router])
@@ -66,6 +67,8 @@ export function GymApp() {
         ) : (
           <p role="status">Loading…</p>
         )
+      ) : state.a.role === 'staff' ? (
+        <StaffViews state={state} refresh={refresh} />
       ) : pathname.endsWith('/billing') || (state.a.role === 'admin' && pathname.endsWith('/insights')) ? (
         <Operations state={state} refresh={refresh} />
       ) : state.a.role === 'admin' ? (

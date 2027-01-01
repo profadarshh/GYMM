@@ -19,7 +19,7 @@ api.get('/public-config', publicConfig)
 api.get('/avatar/:id', avatar)
 api.get('/notifications', notifications)
 api.get('/state', state)
-api.get(['/business','/attention','/directory','/renewals','/visits','/billing','/insights'],details)
+api.get(['/staff','/business','/attention','/directory','/renewals','/visits','/billing','/insights'],details)
 api.get('/qr/:format', poster)
 
 api.get('/export/:format', report)

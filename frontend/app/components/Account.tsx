@@ -61,7 +61,7 @@ export function Profile({ state: { a }, refresh }: Props) {
         <div className="identity">
           <Avatar person={a} />
           <h2>{a.name}</h2>
-          <span className="tag">{a.role === 'admin' ? 'Gym owner' : 'Member'}</span>
+          <span className="tag">{a.role === 'admin' ? 'Gym owner' : a.role === 'staff' ? 'Staff' : 'Member'}</span>
         </div>
         <KV label="Email">{a.email}</KV>
         <KV label="Phone">{a.phone || 'Not added'}</KV>

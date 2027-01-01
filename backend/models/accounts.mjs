@@ -30,7 +30,7 @@ export async function invite(q, a) {
     q,
     a.id,
     pending ? 'Activate your account' : 'Reset your password',
-    instructions + (lan ? ' Connect to the gym Wi-Fi and use a trusted test device.' : ''),
+    instructions + (a.role === 'staff' ? ' Choose Staff at sign-in.' : '') + (lan ? ' Connect to the gym Wi-Fi and use a trusted test device.' : ''),
     'email',
     randomUUID(),
     { link: linkOrigin + '/?portal=' + a.role + '#' + purpose + '=' + token, to: a.email },

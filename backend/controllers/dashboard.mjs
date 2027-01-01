@@ -1,3 +1,4 @@
+import { staffList } from '../models/staff.mjs'
 import { staff, business, directory, attention } from '../models/automation.mjs'
 import QR from 'qrcode'
 import { ledger, metrics } from '../models/operations.mjs'
@@ -42,6 +43,11 @@ export async function details(req, res) {
   if (req.path === '/business') {
     check(a.role === 'admin' || (await staff(query, a.id)).reporting, 'Reporting access required', 403)
     return res.json(await business(query))
+  }
+  check(a.role !== 'staff', 'This page is unavailable to staff.', 403)
+  if (req.path === '/staff') {
+    check(a.role === 'admin', 'Owner only', 403)
+    return res.json({ team: await staffList(query) })
   }
   if (['/directory', '/attention', '/renewals'].includes(req.path)) {
     check(a.role === 'admin', 'Owner only', 403)

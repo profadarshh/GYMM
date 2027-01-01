@@ -5,29 +5,10 @@ export async function staff(q, id) {
   return row || { reception: false, reporting: false }
 }
 
-export async function configureAccess({ q, b, op, id, log }) {
-  if (op === 'followups') {
-    check(typeof b.enabled === 'boolean')
-    await q('update followup_settings set enabled=$1', b.enabled)
-    await log(null, null, { enabled: b.enabled })
-    return
-  }
-  check(typeof b.reception === 'boolean' && typeof b.reporting === 'boolean')
-  const [member] = await q(
-    "select id from accounts where id=$1 and role='member' and status='active' for update",
-    id,
-  )
-  check(member, 'Choose an active member.')
-  const previous = await staff(q, id)
-  if (b.reception || b.reporting)
-    await q(
-      'insert into staff_access values($1,$2,$3) on conflict(account_id) do update set reception=excluded.reception, reporting=excluded.reporting',
-      id,
-      b.reception,
-      b.reporting,
-    )
-  else await q('delete from staff_access where account_id=$1', id)
-  await log(id, previous, { reception: b.reception, reporting: b.reporting })
+export async function configureAccess({ q, b, log }) {
+  check(typeof b.enabled === 'boolean')
+  await q('update followup_settings set enabled=$1', b.enabled)
+  await log(null, null, { enabled: b.enabled })
 }
 
 // Only current plans count for inactivity. Never send a backlog of missed milestones.

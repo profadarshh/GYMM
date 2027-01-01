@@ -2,7 +2,7 @@ const configuredBackendOrigin = process.env.BACKEND_API_URL || process.env.BACKE
 const backendOrigin = configuredBackendOrigin?.replace(/\/$/, '') || ''
 const frontendOrigin = process.env.APP_URL || 'https://gym.algions.com'
 const internalApiSecret = process.env.INTERNAL_API_SECRET || ''
-const allowedGet = new Set(['business','attention','directory','renewals','billing', 'insights', 'visits', 'health', 'public-config', 'state', 'notifications', 'popup'])
+const allowedGet = new Set(['staff','business','attention','directory','renewals','billing', 'insights', 'visits', 'health', 'public-config', 'state', 'notifications', 'popup'])
 const allowedPost = new Set(['staff','followups','preferences', 'invoice', 'payment', 'voidInvoice', 'checkout', 'logout', 'password', 'profile', 'renewalRequest', 'push', 'read', 'deleteNotification', 'announce', 'retry', 'ad', 'archiveAd', 'editAnnouncement', 'deleteAnnouncement', 'scan', 'scanMember', 'memberQr', 'replaceMemberQr', 'revokeMemberQr', 'manual', 'correct', 'create', 'edit', 'renew', 'extend', 'assign', 'status', 'invite', 'deleteMember', 'settings', 'test', 'generate', 'replace', 'revoke', 'plan', 'export'])
 
 function allowed(path: string[], method: string) {

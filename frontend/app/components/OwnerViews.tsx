@@ -1,4 +1,5 @@
 'use client'
+import { StaffManagement } from './Team'
 import { useState, useEffect } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { api, formatDate, formatStamp, money, type Member, type Plan } from '../lib/api'
@@ -544,6 +545,8 @@ function Plans({ state, refresh }: Props) {
 export function OwnerViews(props: Props) {
   const page = usePathname().split('/')[2]
   switch (page) {
+    case 'staff':
+      return <StaffManagement />
     case 'members':
       return <Members {...props} />
     case 'attendance':

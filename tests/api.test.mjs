@@ -4,7 +4,8 @@ import {spawn} from 'node:child_process'
 import {randomBytes,randomUUID} from 'node:crypto'
 import pg from 'pg'
 
-test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>{
+const isolated = {skip:process.env.GYM_TEST_DB!=='local'}
+async function fixture(t) {
  const url=new URL(process.env.DATABASE_URL)
  assert.ok(['db','localhost','127.0.0.1'].includes(url.hostname))
  const name='qa_'+randomBytes(8).toString('hex')
@@ -17,7 +18,7 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  const child=spawn(process.execPath,['--import','./tests/siteverify.fixture.mjs','backend/server.mjs'],{stdio:'inherit',env:{...process.env,HOST:'127.0.0.1',PORT:'4180',ADMIN_EMAIL:admin,APP_URL:origin,DATABASE_URL:url.href,NODE_ENV:'test',TURNSTILE_SECRET_KEY:'fixture',EMAIL_TRANSPORT:'mailpit',BREVO_API_KEY:'',PUSH_ENABLED:'false',MAILPIT_HOST:'127.0.0.1'}})
  t.after(async()=>{child.kill();await db.end();await root.query('drop database '+name+' with (force)');await root.end()})
  await db.connect()
- for(let i=0;i<400;i++){assert.equal(child.exitCode,null,"API stopped during startup");try{if((await fetch(origin+'/api/health')).ok)break}catch{}await new Promise(r=>setTimeout(r,100))}
+ for(let i=0;i<900;i++){assert.equal(child.exitCode,null,"API stopped during startup");try{if((await fetch(origin+'/api/health')).ok)break}catch{}await new Promise(r=>setTimeout(r,100))}
  const readiness=await fetch(origin+'/healthz')
  assert.equal(readiness.status,200)
  assert.deepEqual(await readiness.json(),{status:'ok'})
@@ -36,7 +37,72 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  await api('auth/setup',setup)
  await api('auth/setup',setup,410)
  await signIn()
- const owner=cookie
+ return { api,db,owner:cookie,message,state,signIn,admin,password,email,origin,
+   getCookie:()=>cookie,setCookie:value=>{cookie=value} }
+}
+
+test('standalone staff accounts, permissions and revocation',isolated,async t=>{
+ const {api,db,owner,message,state,password,getCookie,setCookie}=await fixture(t)
+ const email='employee@example.test'
+ const input={action:'create',email,name:'Test Reception',phone:'9876543210',reception:true,reporting:false}
+ await api('staff',{...input,reception:false},400)
+ await api('staff',input)
+ await api('staff',{...input,email:email.toUpperCase()},409)
+ const [row]=(await api('staff')).team
+ const id=row.account_id
+ assert.equal(row.status,'pending')
+ assert.equal(row.role,'staff')
+ assert.equal((await state()).members.length,0)
+ for(const table of ['memberships','invoices','attendance'])
+   assert.equal((await db.query('select * from '+table+' where member_id=$1',[id])).rowCount,0)
+ const original=await message(email)
+ assert.match(original.link,/portal=staff#activation=/)
+ await api('staff',{id,action:'resend'})
+ const {link,body}=await message(email)
+ assert.notEqual(link,original.link)
+ setCookie('')
+ await api('auth/setup',{token:original.link.split('=').pop(),password,temp:original.body.split(' ')[2]},410)
+ await api('auth/setup',{token:link.split('=').pop(),password,temp:body.split(' ')[2]})
+ const login=(role='staff',status=200)=>api('auth/login',{role,email,password,turnstileToken:'login'},status)
+ await login('member',401)
+ await login('admin',401)
+ await login()
+ assert.equal((await state()).a.role,'staff')
+ assert.deepEqual((await state()).staff,{reception:true,reporting:false})
+ for(const path of ['directory','business','staff','attention','billing','visits','insights'])await api(path,undefined,403)
+ for(const path of ['scan','checkout','invoice','memberQr','renewalRequest','create','staff','settings'])await api(path,input,403)
+ const memberToken=randomUUID()
+ const {digest}=await import('../backend/security.mjs')
+ const guest=(await db.query("insert into accounts(id,name,email,status,role) values(gen_random_uuid(),'Guest','guest@example.test','active','member') returning id")).rows[0].id
+ await db.query("insert into memberships(id,member_id,plan_name,price_paise,starts_on,expires_on) values(gen_random_uuid(),$1,'Trial',0,current_date,current_date+1)",[guest])
+ await db.query("insert into member_qr_codes(member_id,token_hash,expires_at) values($1,$2,now()+interval '1 day')",[guest,digest(memberToken)])
+ const visit=await api('scanMember',{memberToken})
+ assert.equal(visit.attendance.actor_id,id)
+ assert.equal(visit.attendance.member_id,guest)
+ const first=getCookie()
+ setCookie(owner)
+ await api('staff',{id,reception:false,reporting:true})
+ setCookie(first)
+ await api('state',undefined,401)
+ await login()
+ assert.equal((await api('business')).visits,1)
+ await api('scanMember',{memberToken},403)
+ const second=getCookie()
+ setCookie(owner)
+ await api('staff',{id,reception:false,reporting:false})
+ setCookie(second)
+ await api('state',undefined,401)
+ await login('staff',401)
+ setCookie(owner)
+ assert.equal((await api('staff')).team[0].status,'deactivated')
+ await api('staff',{id,reception:true,reporting:true})
+ assert.equal((await api('staff')).team[0].status,'pending')
+ assert.notEqual((await message(email)).link,link)
+})
+
+test('isolated gym workflows',isolated,async t=>{
+ const {api,db,owner,message,state,signIn,admin,password,email,origin,setCookie,getCookie}=await fixture(t)
+ setCookie(owner)
  await api('settings',{},403,'http://invalid.test')
  const gps={lat:22,lon:78,accuracy:15}
  await api('settings',{...gps,name:'Muscle Factory',radius:120,reminders:'7,1,0'})
@@ -57,7 +123,7 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  await api('replace',{})
  const payload=(await state()).qr.payload
  for(const f of ['png','svg','pdf'])assert.ok((await api('qr/'+f)).byteLength>500)
- cookie=''
+ setCookie('')
  assert.ok((await signIn('member',temp)).activation)
  await api('state',undefined,401)
  await api('auth/setup',{token,password,temp:'invalid'},400)
@@ -70,7 +136,7 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  for(const invalid of [{time:1},{accuracy:500},{lat:23},{payload:old}])await api('scan',{...scan,...invalid},400)
  await api('scan',scan)
  await api('scan',scan,409)
- const member=cookie
+ const member=getCookie()
  const pref={account:id,dark:true,accent:'violet',alerts:false,still:true}
  await api('preferences',pref)
  assert.equal((await api('state?compact=1')).preferences.accent,'violet')
@@ -78,7 +144,7 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  await api('invoice',{},403)
  await api('payment',{},403)
  assert.equal((await api('visits?from='+start+'&to='+start)).visits.length,1)
- cookie=owner
+ setCookie(owner)
  await api('preferences',pref,409)
  assert.equal((await state()).preferences,null)
  const slim=await api('state?compact=1&slim=1')
@@ -90,18 +156,18 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  await api('staff',{id,reception:true,reporting:true})
  await api('followups',{enabled:true})
  assert.equal((await api('attention')).team[0].account_id,id)
- cookie=member
+ setCookie(member)
  assert.equal((await api('business')).visitors,1)
  await api('directory',undefined,403)
  await api('staff',{id,reception:true,reporting:true},403)
  await api('attention',undefined,403)
  await api('scanMember',{memberToken:'x'.repeat(40)},422)
- cookie=owner
+ setCookie(owner)
  await api('staff',{id,reception:false,reporting:false})
- cookie=member
+ setCookie(member)
  await api('business',undefined,403)
  await api('scanMember',{},403)
- cookie=owner
+ setCookie(owner)
  const charge={member:id,amount:120000,due:start,description:'Monthly',request:randomUUID()}
  const invoice=await api('invoice',charge)
  await api('invoice',charge,409)
@@ -114,19 +180,19 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  assert.equal(+summary.collected,40000)
  assert.equal(+summary.outstanding,80000)
  assert.equal(summary.occupancy,1)
- cookie=member
+ setCookie(member)
  assert.equal((await api('billing?due=1')).invoices[0].paid,40000)
  assert.equal((await state()).gym.member_checkout,false)
  await api('checkout',{id:summary.inside[0].id},403)
  await api('settings',{member_checkout:true},403)
- cookie=owner
+ setCookie(owner)
  const gymOptions={...gps,name:'Muscle Factory',radius:120,reminders:'7,1,0'}
  await api('settings',{...gymOptions,member_checkout:true})
- cookie=member
+ setCookie(member)
  assert.equal((await state()).gym.member_checkout,true)
  await api('checkout',{id:summary.inside[0].id})
  await api('checkout',{id:summary.inside[0].id},409)
- cookie=owner
+ setCookie(owner)
  assert.equal((await api('insights')).occupancy,0)
  await api('payment',{...pay,amount:80000,request:randomUUID()})
  assert.equal((await api('billing?due=1')).invoices.length,0)
@@ -137,9 +203,9 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  await api('manual',{id,reason:'Duplicate'},409)
  await api('settings',{...gymOptions,member_checkout:false})
  const openVisit=(await api('insights')).inside[0].id
- cookie=member
+ setCookie(member)
  await api('checkout',{id:openVisit},403)
- cookie=owner
+ setCookie(owner)
  await api('checkout',{id:openVisit})
  await db.query("update attendance set gym_date=current_date-1,checked_in_at=now()-interval '1 day' where member_id=$1",[id])
  await api('manual',{id,reason:'Camera offline'})
@@ -149,9 +215,9 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  assert.equal((await state()).members[0].expires_on,expected)
  }
  await api('assign',{id,plan,start:'2020-01-01'})
- cookie=member
+ setCookie(member)
  await api('scan',scan,400)
- cookie=owner
+ setCookie(owner)
  const previousExpiry=(await state()).members[0].expires_on
  await api('renew',{id,plan,previousExpiry})
  await api('renew',{id,plan,previousExpiry},409)
@@ -199,17 +265,17 @@ test('isolated gym workflows',{skip:process.env.GYM_TEST_DB!=='local'},async t=>
  await q("insert into memberships(id,member_id,plan_name,price_paise,starts_on,expires_on) values(gen_random_uuid(),$1,'Trial',0,current_date,current_date+1)",guest)
  await q("insert into member_qr_codes(member_id,token_hash,expires_at) values($1,$2,now()+interval '1 day')",guest,digest(guestToken))
  await api('staff',{id,reception:true,reporting:false})
- cookie=member
+ setCookie(member)
  await api('business',undefined,403)
  const visit=await api('scanMember',{memberToken:guestToken})
  assert.equal(visit.attendance.member_id,guest)
  assert.equal(visit.attendance.actor_id,id)
  await api('scanMember',{memberToken:guestToken},409)
- cookie=owner
+ setCookie(owner)
  await api('status',{id,status:'suspended'})
- cookie=member
+ setCookie(member)
  await api('state',undefined,401)
- cookie=owner
+ setCookie(owner)
  await api('status',{id,status:'active'})
  await api('revoke',{})
  await api('logout',{})

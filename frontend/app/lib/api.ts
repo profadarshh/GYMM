@@ -1,6 +1,6 @@
 export type Account = {
   id: string
-  role: 'admin' | 'member'
+  role: 'admin' | 'member' | 'staff'
   name: string
   email: string
   phone?: string
